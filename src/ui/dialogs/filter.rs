@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// What Filter ▸ Skin Smoothing opens with.
+pub(crate) const SKIN_SMOOTHING_DEFAULT: FilterType = FilterType::SkinSmoothing {
+    amount: 50.0,
+    radius: 8.0,
+    detail: 30.0,
+};
+
 pub(crate) fn default_filter_like(f: &FilterType) -> FilterType {
     match f {
         FilterType::GaussianBlur { .. } => FilterType::GaussianBlur { radius: 2.0 },
@@ -9,6 +16,10 @@ pub(crate) fn default_filter_like(f: &FilterType) -> FilterType {
             amount: 1.0,
             radius: 2.0,
         },
+        FilterType::LensFlare { .. } => FilterType::LENS_FLARE,
+        FilterType::LightingEffects { .. } => FilterType::LIGHTING_EFFECTS,
+        FilterType::OuterGlow { .. } => FilterType::OUTER_GLOW,
+        FilterType::InnerGlow { .. } => FilterType::INNER_GLOW,
         FilterType::HighPass { .. } => FilterType::HighPass { radius: 3.0 },
         FilterType::AddNoise { .. } => FilterType::AddNoise {
             amount: 25.0,
@@ -16,6 +27,7 @@ pub(crate) fn default_filter_like(f: &FilterType) -> FilterType {
         },
         FilterType::Pixelate { .. } => FilterType::Pixelate { cell: 8.0 },
         FilterType::ReduceNoise { .. } => FilterType::ReduceNoise { strength: 50.0 },
+        FilterType::SkinSmoothing { .. } => SKIN_SMOOTHING_DEFAULT,
     }
 }
 
@@ -239,6 +251,29 @@ pub(crate) fn filter_dialog(ctx: &egui::Context, data: &UiData, actions: &mut Ui
                         0.0..=100.0,
                     );
                     debounced(&r, &mut value_changed, &mut commit_preview);
+                }
+                FilterType::SkinSmoothing {
+                    amount,
+                    radius,
+                    detail,
+                } => {
+                    let sliders = [
+                        ("Amount", amount, 0.0..=100.0),
+                        ("Radius", radius, 1.0..=50.0),
+                        ("Detail", detail, 0.0..=100.0),
+                    ];
+                    for (i, (label, value, range)) in sliders.into_iter().enumerate() {
+                        if i > 0 {
+                            ui.add_space(2.0);
+                        }
+                        let r =
+                            crate::ui::widgets::dev_slider_neutral_resp(ui, label, value, range);
+                        debounced(&r, &mut value_changed, &mut commit_preview);
+                    }
+                }
+                // The light filters keep one set of controls for both dialogs.
+                other => {
+                    filter_controls_ps_ui(ui, other, &mut value_changed, &mut commit_preview);
                 }
             }
 
@@ -621,7 +656,196 @@ pub(crate) fn filter_controls_ps_ui(
             value_changed,
             commit_preview,
         ),
+        FilterType::SkinSmoothing {
+            amount,
+            radius,
+            detail,
+        } => {
+            filter_value_ps_control(
+                ui,
+                "Amount:",
+                amount,
+                0.0..=100.0,
+                0.5,
+                "%",
+                1,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Radius:",
+                radius,
+                1.0..=50.0,
+                0.1,
+                "Pixels",
+                1,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Detail:",
+                detail,
+                0.0..=100.0,
+                0.5,
+                "%",
+                1,
+                value_changed,
+                commit_preview,
+            );
+        }
+        FilterType::LensFlare { x, y, brightness } => {
+            filter_value_ps_control(
+                ui,
+                "Center X:",
+                x,
+                0.0..=100.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Center Y:",
+                y,
+                0.0..=100.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Brightness:",
+                brightness,
+                10.0..=300.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+        }
+        FilterType::LightingEffects {
+            x,
+            y,
+            radius,
+            intensity,
+            ambient,
+            color,
+        } => {
+            filter_value_ps_control(
+                ui,
+                "Center X:",
+                x,
+                0.0..=100.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Center Y:",
+                y,
+                0.0..=100.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Radius:",
+                radius,
+                5.0..=150.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Intensity:",
+                intensity,
+                0.0..=200.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Ambience:",
+                ambient,
+                0.0..=100.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_color_control(ui, color, value_changed, commit_preview);
+        }
+        FilterType::OuterGlow {
+            size,
+            opacity,
+            color,
+        }
+        | FilterType::InnerGlow {
+            size,
+            opacity,
+            color,
+        } => {
+            filter_value_ps_control(
+                ui,
+                "Size:",
+                size,
+                1.0..=250.0,
+                0.5,
+                "Pixels",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_value_ps_control(
+                ui,
+                "Opacity:",
+                opacity,
+                0.0..=100.0,
+                0.5,
+                "%",
+                0,
+                value_changed,
+                commit_preview,
+            );
+            filter_color_control(ui, color, value_changed, commit_preview);
+        }
     }
+}
+
+/// The light's or glow's colour, with a swatch that opens a picker.
+fn filter_color_control(
+    ui: &mut egui::Ui,
+    color: &mut [u8; 3],
+    value_changed: &mut bool,
+    commit_preview: &mut bool,
+) {
+    ui.horizontal(|ui| {
+        ui.label("Color:");
+        if ui.color_edit_button_srgb(color).changed() {
+            *value_changed = true;
+            *commit_preview = true;
+        }
+    });
 }
 
 pub(crate) fn filter_value_ps_control(

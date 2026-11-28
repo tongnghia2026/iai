@@ -1773,7 +1773,10 @@ fn select_menu(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
 fn filter_menu(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
     use crate::core::filters::FilterType;
     if ui
-        .add(menu_item("Warp...", &data.keymap.label_for(Command::Warp)))
+        .add(menu_item(
+            "Liquify...",
+            &data.keymap.label_for(Command::Warp),
+        ))
         .clicked()
     {
         actions.dialogs.open_warp_dialog = true;
@@ -1807,9 +1810,25 @@ fn filter_menu(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
         actions.dialogs.open_filter_dialog = Some(FilterType::ReduceNoise { strength: 50.0 });
         ui.close();
     }
+    if ui.button("Skin Smoothing...").clicked() {
+        actions.dialogs.open_filter_dialog = Some(crate::ui::dialogs::SKIN_SMOOTHING_DEFAULT);
+        ui.close();
+    }
     if ui.button("Pixelate...").clicked() {
         actions.dialogs.open_filter_dialog = Some(FilterType::Pixelate { cell: 8.0 });
         ui.close();
+    }
+    ui.separator();
+    for (label, filter) in [
+        ("Lens Flare...", FilterType::LENS_FLARE),
+        ("Lighting Effects...", FilterType::LIGHTING_EFFECTS),
+        ("Outer Glow...", FilterType::OUTER_GLOW),
+        ("Inner Glow...", FilterType::INNER_GLOW),
+    ] {
+        if ui.button(label).clicked() {
+            actions.dialogs.open_filter_dialog = Some(filter);
+            ui.close();
+        }
     }
 }
 

@@ -3,6 +3,13 @@
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
 28/11/2026
+- Filter > Warp… nay tên là Filter > Liquify… (cái bóp dáng bằng cọ, như tên các app chỉnh ảnh khác vẫn gọi); phím tắt giữ nguyên. Warp lưới trong Ctrl+T vẫn tên Warp.
+- Làm mịn da không cần AI: Filter > Skin Smoothing…, ba thanh kéo mức mịn, bán kính và giữ vân da; mắt, môi, tóc vẫn sắc. Ảnh có tường hay đồ gỗ màu giống da thì khoanh vùng chọn trước.
+- Bốn bộ lọc ánh sáng trong menu Filter: Lens Flare (đốm lóa nắng), Lighting Effects (chiếu đèn một chỗ), Outer Glow (quầng sáng quanh hình, chữ), Inner Glow (viền sáng vào trong mép).
+- Cọ có nút «Dynamics» trên thanh tùy chọn: chấm cọ văng ra hai bên (Scatter), to nhỏ lẫn lộn (Size Jitter), đậm nhạt lẫn lộn (Flow Jitter), và nét phát sáng như đèn neon (Glow). Để 0 thì cọ vẽ như cũ.
+- Cảm ơn bạn hoangvt9x đã làm các tính năng này.
+
+28/11/2026
 - Giao diện mới, dễ nhìn hơn: nền tối sâu, công cụ và lớp đang chọn có màu xanh dương, nút và menu bo góc mềm, màn hình chào chữ rõ hơn.
 - Máy Mac: in thẳng ra máy in bằng File > Print (Cmd+P), như trên Windows. Ảnh in ra đúng kích thước thật (ảnh thẻ 3×4, 4×6 cm không bị thu phóng). Nút «Print Settings…» mở phần Máy in & Máy quét của Mac. Máy in hết giấy, kẹt giấy, mất kết nối hay máy chưa có máy in nào thì app báo rõ, không bị treo.
 - Crop giống Photoshop hơn: vừa chọn Crop là kéo được ngay các góc, cạnh của khung quanh ảnh; nút «Straighten» để kẻ một đường theo chân trời hay mép tường, ảnh tự xoay cho thẳng; ô lưới chỉ hiện khi đang kéo khung; đưa chuột tới góc hay cạnh khung thì con trỏ thành mũi tên hai chiều để biết chỗ kéo được.
