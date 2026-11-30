@@ -14,7 +14,7 @@ const SPONSORS_DIALOG_CHROME: f32 = 190.0;
 
 pub(crate) const SPONSORS_TITLE: &str = "Danh sách nhà tài trợ";
 const SPONSORS_THANKS: &str =
-    "Cảm ơn những người và đơn vị đã ủng hộ để phần chính của iAi tiếp tục miễn phí.";
+    "Cảm ơn những người và đơn vị đã ủng hộ để iAi tiếp tục miễn phí cho mọi người.";
 const NOBODY_YET: &str = "Chưa có tên nào ở đây. Bạn có thể là người đầu tiên.";
 const NOT_LOADED: &str = "Chưa tải được danh sách. Hãy kiểm tra mạng rồi mở lại app.";
 const ME_TOO: &str = "Tôi cũng muốn ủng hộ";

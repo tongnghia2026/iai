@@ -98,16 +98,10 @@ pub struct Overview {
     pub scanning: bool,
 }
 
-/// What a free build says in place of "Tải".
-pub const FREE_FETCH: &str = "Bản miễn phí: tự tìm file model trên mạng, tải về rồi chép vào thư mục model (hoặc «Cài model từ file…»). Gói Pro có nút «Tải»";
-
-/// The window's rows from a scan and a list. `pro`: the build has the Pro
-/// part (without it, its features are not shown, and nothing is fetched
-/// from the window).
-pub fn features(inventory: &Inventory, list: &ModelList, pro: bool) -> Vec<FeatureRow> {
+/// The window's rows from a scan and a list.
+pub fn features(inventory: &Inventory, list: &ModelList) -> Vec<FeatureRow> {
     Feature::ALL
         .into_iter()
-        .filter(|f| pro || !f.pro())
         .map(|feature| {
             let mut models: Vec<ModelRow> = list
                 .models
@@ -115,15 +109,6 @@ pub fn features(inventory: &Inventory, list: &ModelList, pro: bool) -> Vec<Featu
                 .filter(|e| e.slot().is_some_and(|s| s.model().feature == feature))
                 .filter_map(|e| row(e, inventory))
                 .collect();
-            // "Tải" is the Pro pack's (03/11): in a free build the person
-            // finds the file, and copies it in or installs it from the file.
-            if !pro {
-                for m in &mut models {
-                    if m.download.is_ok() {
-                        m.download = Err(FREE_FETCH.to_string());
-                    }
-                }
-            }
             // Known models first, in the table's order; the list's additions
             // after.
             models.sort_by_key(|m| (!Slot::ALL.iter().any(|s| s.model().id == m.id), m.slot));
@@ -226,7 +211,7 @@ pub fn overview() -> Overview {
     let inventory = inventory.unwrap_or_default();
     let list = super::list::current();
     Overview {
-        features: features(&inventory, &list, cfg!(feature = "pro")),
+        features: features(&inventory, &list),
         problems: problems(&inventory),
         main_folder: super::main_folder(),
         roots: super::roots(),
@@ -311,7 +296,7 @@ mod tests {
             ],
             cut_short: false,
         };
-        let rows = features(&inventory, &list, true);
+        let rows = features(&inventory, &list);
         assert_eq!(rows.len(), Feature::ALL.len());
         let by = |f: Feature| rows.iter().find(|r| r.feature == f).unwrap();
 
@@ -342,10 +327,6 @@ mod tests {
         assert_eq!(upscale.models[0].state.text(), "✗ thiếu");
 
         assert_eq!(problems(&inventory).len(), 2);
-        // Without the Pro part, only its two free features.
-        let free = features(&inventory, &list, false);
-        let shown: Vec<Feature> = free.iter().map(|r| r.feature).collect();
-        assert_eq!(shown, [Feature::RemoveObject, Feature::SelectSubject]);
     }
 
     #[test]
@@ -370,7 +351,7 @@ mod tests {
             )],
             ..Inventory::default()
         };
-        let rows = features(&inventory, &list, true);
+        let rows = features(&inventory, &list);
         let face = rows
             .iter()
             .find(|r| r.feature == Feature::FaceRestore)
@@ -406,7 +387,7 @@ mod tests {
             &ModelList::built_in().known(),
             &mut super::super::recognize::HashCache::in_memory(),
         );
-        let rows = features(&inventory, &ModelList::built_in(), true);
+        let rows = features(&inventory, &ModelList::built_in());
         let text = rows
             .iter()
             .find(|r| r.feature == Feature::ReadText)

@@ -3,7 +3,6 @@
 //! window, polls the background jobs every frame, and turns what the engine
 //! reports into GPU uploads and the status line.
 
-#[cfg(feature = "pro")]
 use iai_engine::BatchReply;
 use iai_engine::{
     CmdError, CommandCall, EngineEvent, JobId, Policy, Registry, Reply, Source, Workspace,
@@ -60,28 +59,10 @@ impl Workspace for GuiWorkspace<'_> {
     }
 }
 
-/// Every command this build has: the free core's, and the Pro pack's.
+/// Every command the app has.
 pub(crate) fn command_registry() -> Registry {
-    #[cfg_attr(not(feature = "pro"), allow(unused_mut))]
     let mut registry = iai_engine::cmds::core_registry();
-    #[cfg(feature = "pro")]
     crate::pro::cmds::register(&mut registry);
-    registry
-}
-
-/// The commands of a job that runs on an engine of its own, away from the
-/// window ("Việc nhanh" and the AI gateway, both Pro's): the free core's,
-/// and the Pro pack's, which say Pro is locked when this machine's Pro is
-/// not open.
-#[cfg(feature = "pro")]
-pub(crate) fn registry_for_jobs() -> Registry {
-    let mut registry = iai_engine::cmds::core_registry();
-    // A test reads nothing of this machine's Pro: open, as a test's is.
-    if cfg!(test) || crate::pro::Pro::load().status().open() {
-        crate::pro::cmds::register(&mut registry);
-    } else {
-        crate::pro::cmds::register_locked(&mut registry);
-    }
     registry
 }
 
@@ -130,8 +111,7 @@ impl App {
 
     /// Several calls in order, on the tabs (`atomic`: all or none), as the
     /// engine runs a batch; what they changed is redrawn. Asked for by the
-    /// Pro pack's AI gateway (an agent's batch on the window).
-    #[cfg(feature = "pro")]
+    /// AI gateway (an agent's batch on the window).
     pub(crate) fn execute_batch(&mut self, calls: Vec<CommandCall>, atomic: bool) -> BatchReply {
         self.prepare_for_command();
         let over_welcome = self.has_only_welcome_placeholder();
@@ -151,7 +131,6 @@ impl App {
 
     /// The answer `call`, run as a job, has now that the job ended as
     /// `state` (see `Session::reply_for_job`).
-    #[cfg(feature = "pro")]
     pub(crate) fn reply_for_job(
         &mut self,
         call: &CommandCall,
@@ -221,7 +200,6 @@ impl App {
             return;
         }
         self.before_transform_lands(&ended);
-        #[cfg(feature = "pro")]
         self.before_pro_jobs_land(&ended);
         let over_welcome = self.has_only_welcome_placeholder();
         {
@@ -364,9 +342,8 @@ impl App {
         self.ensure_raw_resident(idx);
     }
 
-    /// Documents made elsewhere (by a job on an engine of its own, Pro's)
+    /// Documents made elsewhere (by a job on an engine of its own)
     /// become tabs, the last one shown.
-    #[cfg(feature = "pro")]
     pub(in crate::app) fn adopt_documents(&mut self, docs: Vec<Document>) {
         if docs.is_empty() {
             return;
@@ -409,7 +386,6 @@ impl App {
         if command == "models.fetch" || command == "models.install" {
             self.on_models_job_finished(job, error);
         }
-        #[cfg(feature = "pro")]
         self.on_pro_job_finished(job, command, error);
     }
 
@@ -534,8 +510,7 @@ mod tests {
         assert_eq!(app.shell.status_msg, "Không có trang 6");
     }
 
-    /// The panic hunt of iai-engine, over the commands of the Pro pack.
-    #[cfg(feature = "pro")]
+    /// The panic hunt of iai-engine, over the app's own commands.
     #[test]
     fn panic_hunt_finds_nothing_in_the_pro_commands() {
         use iai_engine::hunt::{Fixture, hunt, hunting_ground};
@@ -570,8 +545,6 @@ mod tests {
         assert!(findings.is_empty(), "{findings:#?}");
     }
 
-    // Model tests take turns through a helper of the Pro build.
-    #[cfg(feature = "pro")]
     #[test]
     fn select_subject_from_the_window_is_the_command() {
         use crate::core::select_subject::SelectSubjectModel;

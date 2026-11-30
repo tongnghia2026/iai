@@ -1,5 +1,5 @@
 //! The AI-backed actions of the core app: Select Subject, Smart Heal and
-//! Smart Fill. Ai Image Studio's are in `ai_studio` (the Pro part).
+//! Smart Fill. Ai Image Studio's are in `ai_studio`.
 
 use crate::app::render::CanvasEvent;
 use crate::app::state::App;

@@ -2,8 +2,8 @@
 //! retouch can be reopened: the sliders, which faces were on, the masks
 //! painted over them, the selection it kept to. It is data only, and part of
 //! the `.iai` format (`formats::iai`). What reads a photo and retouches it
-//! is the Pro part (`core::portrait`), absent from a build without it; such
-//! a build still opens these layers and saves them whole.
+//! is the portrait engine of iai-pro (`core::portrait`). A build without it
+//! would still open these layers and save them whole.
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};

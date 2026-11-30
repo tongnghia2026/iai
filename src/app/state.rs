@@ -149,7 +149,6 @@ pub struct UiState {
     pub show_ai_panel: bool,
     /// The tab in front while both tabs of the "AI" window are open.
     pub ai_tab: crate::ui::AiTab,
-    #[cfg(feature = "pro")]
     pub ai: crate::core::ai::AiPanelState,
     pub ai_status: String,
     pub show_exit_dialog: bool,
@@ -160,11 +159,6 @@ pub struct UiState {
     /// The logo a sponsor chose to send to the author, or why the file
     /// chosen cannot be one.
     pub sponsor_logo: Option<Result<std::path::PathBuf, String>>,
-    /// Why the Pro key last entered was not taken.
-    pub pro_refused: Option<&'static str>,
-    /// The Pro key the author last signed here, or why none was.
-    #[cfg(feature = "pro")]
-    pub pro_issued: Option<Result<crate::pro::issue::Issued, String>>,
     pub theme_mode: crate::ui::theme::ThemeMode,
     pub show_close_dialog: bool,
     /// Why the last save or export did not happen. A modal until acknowledged:
@@ -486,7 +480,6 @@ pub(crate) fn alert_beep() {
     message_beep(0x30);
 }
 
-#[cfg(feature = "pro")]
 pub(crate) fn notify_beep() {
     // MB_ICONASTERISK: the standard informational notification chime.
     message_beep(0x40);
@@ -1382,7 +1375,6 @@ impl App {
                 os_clipboard_written: None,
                 os_clipboard_seq: None,
                 os_clipboard_job: None,
-                #[cfg(feature = "pro")]
                 pending_ext_clipboard: None,
                 pending_opacity_cmd: None,
                 transform_state: None,
@@ -1480,9 +1472,7 @@ impl App {
                 pending_iai_projects: Vec::new(),
                 pending_printer_refresh: None,
                 printer_refresh_queued: false,
-                #[cfg(feature = "pro")]
                 ext_uploads: Vec::new(),
-                #[cfg(feature = "pro")]
                 ext_decodes: Vec::new(),
                 pending_printer_settings: None,
                 pending_print: None,
@@ -1499,9 +1489,7 @@ impl App {
                 repair_ai: None,
                 smart_fill: None,
                 scan_clean_pages: None,
-                #[cfg(feature = "pro")]
                 ai_engine: crate::core::ai::edit::AiEditEngine::new(),
-                #[cfg(feature = "pro")]
                 ext: crate::app::ext_bridge::ExtBridge::new(),
             },
             dev: DevelopShell {
@@ -1585,16 +1573,12 @@ impl App {
                     show_gradient_editor: false,
                     show_ai_panel: false,
                     ai_tab: crate::ui::AiTab::default(),
-                    #[cfg(feature = "pro")]
                     ai: crate::core::ai::AiPanelState::default(),
                     ai_status: String::new(),
                     show_exit_dialog: false,
                     show_update_dialog: false,
                     support_dialog: None,
                     sponsor_logo: None,
-                    pro_refused: None,
-                    #[cfg(feature = "pro")]
-                    pro_issued: None,
                     theme_mode: crate::ui::theme::load_theme_mode(),
                     show_close_dialog: false,
                     save_error: None,
@@ -1668,16 +1652,6 @@ impl App {
                 close_requested: false,
                 update_seen: None,
                 updated_notice: false,
-                // A test neither reads nor writes this machine's Pro: it
-                // starts unlocked (iai-pro only knows its own tests).
-                #[cfg(feature = "pro")]
-                pro: if cfg!(test) {
-                    crate::pro::Pro::unlocked()
-                } else {
-                    crate::pro::Pro::load()
-                },
-                #[cfg(feature = "pro")]
-                pro_door: None,
                 canvas_unit: settings_default_unit,
                 toolbar_w: 48.0,
                 // Layer/Channels width (260) plus the Corel-style vertical
@@ -1708,32 +1682,19 @@ impl App {
                 levels_clip: None,
                 filter_preview: None,
                 scan_preview: None,
-                #[cfg(feature = "pro")]
                 portrait: None,
-                #[cfg(feature = "pro")]
                 card_edit: None,
-                #[cfg(feature = "pro")]
                 portrait_error: None,
-                #[cfg(feature = "pro")]
                 portrait_cache: Default::default(),
-                #[cfg(feature = "pro")]
                 id_photo: Default::default(),
-                #[cfg(feature = "pro")]
                 print_folder: None,
-                #[cfg(feature = "pro")]
                 agent_link: None,
-                #[cfg(feature = "pro")]
                 agent_link_error: None,
-                #[cfg(feature = "pro")]
                 agent_skills: Default::default(),
-                #[cfg(feature = "pro")]
                 errands: Default::default(),
-                #[cfg(feature = "pro")]
                 photo_folder: None,
                 models: Default::default(),
-                #[cfg(feature = "pro")]
                 quick: Default::default(),
-                #[cfg(feature = "pro")]
                 forms: Default::default(),
                 crop_presets: std::sync::Arc::new(crate::core::presets::SizePreset::load_all(
                     crate::core::presets::SizePresetList::Crop,
@@ -2549,7 +2510,6 @@ impl App {
     /// The person holds the canvas: a transform, a text being typed, a
     /// preview dialog, the Develop window… An agent's change waits until it
     /// is committed or cancelled (plain dialogs do not count).
-    #[cfg(feature = "pro")]
     pub(crate) fn person_mid_edit(&self) -> bool {
         self.locked_beside_retouch_when(false) || self.portrait_under_way()
     }

@@ -6,7 +6,7 @@
 # out). `cargo xtask intents --list` prints the ones left.
 AiIntent 7
 ChannelsIntent 1
-ChromeIntent 41
+ChromeIntent 38
 DevelopIntent 13
 DialogIntent 76
 DocumentIntent 68

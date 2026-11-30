@@ -10,11 +10,6 @@ publish = false
 name = "iai_ai"
 path = "src/lib.rs"
 
-[features]
-# The Pro part's models: portrait retouch, face mesh, pose, body parts, and
-# the edits sent to Gemini / ChatGPT.
-pro = []
-
 [dependencies]
 iai-platform = { path = "../iai-platform" }
 base64 = "0.22"

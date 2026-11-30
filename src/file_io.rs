@@ -84,11 +84,9 @@ pub enum FileDialogResult {
     /// A folder of photos chosen in "Xếp ảnh in", to lay out on print sheets.
     PickedPrintFolder(PathBuf),
     /// The folder of ID card photos for "Xếp căn cước từ thư mục…".
-    #[cfg(feature = "pro")]
     PickedCardFolder(PathBuf),
-    /// The folder of the customer's photos a job of "Việc nhanh" (Pro) is
+    /// The folder of the customer's photos a job of "Việc nhanh" is
     /// about.
-    #[cfg(feature = "pro")]
     PickedPhotoFolder(PathBuf),
     /// A sponsor's logo chosen to send to the author.
     PickedSponsorLogo(PathBuf),
@@ -98,7 +96,6 @@ pub enum FileDialogResult {
     PickedSignature(PathBuf),
     /// What «Điền giấy tờ theo mẫu» asked for: its folder of templates, or
     /// a person's ID card photos.
-    #[cfg(feature = "pro")]
     PickedForForms(crate::app::forms_errand::FormsPick, Vec<PathBuf>),
     /// Files selected for insertion into an existing multi-page PDF document.
     InsertPdfPages {

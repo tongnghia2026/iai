@@ -1,5 +1,5 @@
 //! Data for filling templates: a CSV / Excel file read into a [`MergeTable`]
-//! (the vector templates of the Pro pack fill their fields from it), and safe
+//! (the vector templates fill their fields from it), and safe
 //! output file names from a `{{field}}` pattern. Pure data: nothing about
 //! egui, the job queue or PDF.
 //!

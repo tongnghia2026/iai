@@ -73,7 +73,6 @@ mod system {
     /// The pointer over the window's client area, in its pixels: asked of
     /// the system, which knows it even while files are dragged over (winit
     /// hears no pointer then).
-    #[cfg(feature = "pro")]
     pub fn pointer_on(window: &winit::window::Window) -> Option<(f32, f32)> {
         use windows_sys::Win32::Foundation::POINT;
         use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
@@ -190,8 +189,7 @@ mod system {
 
 /// Where the pointer is over `window`, in its pixels (asked of the system:
 /// winit hears no pointer while files are dragged over the window). Only
-/// Windows is asked. Only the Pro part's form boxes ask.
-#[cfg(feature = "pro")]
+/// Windows is asked. Only the form boxes ask.
 pub(super) fn pointer_on(window: &winit::window::Window) -> Option<(f32, f32)> {
     #[cfg(target_os = "windows")]
     return system::pointer_on(window);

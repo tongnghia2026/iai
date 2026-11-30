@@ -1,0 +1,59 @@
+[package]
+name = "iai-pro"
+version = "0.1.0"
+edition = "2024"
+description = "Portrait retouch, ID photos, print sheets, Word forms and vector redraws, and the commands that run them."
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/tongnghia2026/iai"
+publish = false
+
+[lib]
+name = "iai_pro"
+path = "src/lib.rs"
+
+[dependencies]
+iai-ai = { path = "../iai-ai" }
+iai-canvas = { path = "../iai-canvas" }
+iai-color = { path = "../iai-color" }
+iai-develop = { path = "../iai-develop" }
+iai-diag = { path = "../iai-diag" }
+iai-doc = { path = "../iai-doc" }
+iai-engine = { path = "../iai-engine" }
+iai-formats = { path = "../iai-formats" }
+iai-geom = { path = "../iai-geom" }
+iai-history = { path = "../iai-history" }
+iai-imaging = { path = "../iai-imaging" }
+iai-layout = { path = "../iai-layout" }
+iai-platform = { path = "../iai-platform" }
+iai-raster = { path = "../iai-raster" }
+iai-text = { path = "../iai-text" }
+iai-vector = { path = "../iai-vector" }
+# Reading and writing the Word templates of plan B3/B4 (pro/forms): the same
+# versions the workspace already builds (zip with the app, quick-xml 0.31
+# with calamine).
+quick-xml = "0.31"
+zip = "2"
+hmac-sha256 = "1.1.14"
+# The QR code of a chip ID card (forms.read_card): MIT OR Apache-2.0, with
+# the ISC notice of quirc it is ported from; no image crate of its own.
+rqrr = { version = "0.11", default-features = false }
+image = "0.25"
+# The pictures some answers carry (vector.regions, vector.review_pack).
+base64 = "0.22"
+# Reading the vectors out of a PDF page (core/pdf_vectors): the versions
+# iai-formats already builds.
+hayro = "0.7.1"
+kurbo = "0.13"
+# Reading an SVG's shapes (pro/cmds/vector_import): MPL-2.0.
+usvg = "0.49"
+rayon = "1"
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+# A QR code made to be read back (card_read's tests); the app's own version.
+qrcodegen = "1.8"
+
+[lints]
+workspace = true

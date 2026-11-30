@@ -38,9 +38,7 @@ pub use iai_imaging::scan_cleanup;
 pub use iai_platform::atomic_file;
 pub use iai_platform::hw;
 pub use iai_platform::mem_report;
-#[cfg(feature = "pro")]
 pub use iai_pro::core::id_photo;
-#[cfg(feature = "pro")]
 pub use iai_pro::core::portrait;
 pub use iai_raster::blend;
 pub use iai_raster::box_filter;
@@ -62,7 +60,6 @@ pub use iai_canvas::document;
 pub use iai_canvas::free_transform;
 pub use iai_color::gamut_map;
 pub use iai_imaging::filters;
-#[cfg(feature = "pro")]
 pub use iai_pro::core::imposition;
 pub use iai_raster::fast_math;
 pub mod prefs_store;

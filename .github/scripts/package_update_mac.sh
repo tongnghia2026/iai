@@ -4,7 +4,7 @@
 #
 #   .github/scripts/package_update_mac.sh <folder holding the built iai> <update.json> <output folder>
 #
-# The build is the one with the Pro part (raw-dll): `iai` and, beside it or in
+# The build is the one with the RAW library apart (raw-dll): `iai` and, beside it or in
 # deps, `libiai_raw.dylib`. Into the output folder go `iai-mac.gz`,
 # `libiai_raw.dylib.gz` and update.json with two more entries, each named as
 # the file is installed in iAi.app/Contents/MacOS, with the bytes to download
@@ -24,7 +24,7 @@ for place in "$from/libiai_raw.dylib" "$from/deps/libiai_raw.dylib"; do
     fi
 done
 if [ -z "$raw" ]; then
-    echo "no libiai_raw.dylib in $from or $from/deps: build with the Pro part" >&2
+    echo "no libiai_raw.dylib in $from or $from/deps: build the app first" >&2
     exit 1
 fi
 

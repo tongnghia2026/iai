@@ -1,0 +1,19 @@
+iAi - phần mềm chỉnh sửa ảnh, miễn phí hoàn toàn
+
+CÀI ĐẶT (3 bước)
+  1. Giải nén cả file zip ra một chỗ cố định (ví dụ ổ D hoặc Desktop).
+     Đừng chạy ngay trong file zip.
+  2. Mở thư mục iAi, bấm đúp vào iai.exe.
+     Windows hiện "Windows protected your PC" thì bấm More info, rồi Run anyway.
+  3. Cần tính năng AI (tách nền, ảnh thẻ, chỉnh chân dung...): vào
+     Help > Model AI... để xem model nào còn thiếu và tải về.
+
+Các file .dll phải nằm chung thư mục với iai.exe, đừng tách ra.
+App tự báo khi có bản mới (Help > Kiểm tra cập nhật).
+
+Máy cần: Windows 10 hoặc 11 loại 64-bit, card màn hình đã cài driver.
+
+Thư mục extension: tiện ích trình duyệt để chỉnh ảnh bằng Gemini / ChatGPT
+(không bắt buộc). Cách cài có trong extension\README.md.
+
+Mã nguồn, báo lỗi: https://github.com/tongnghia2026/iai

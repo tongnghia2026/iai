@@ -31,8 +31,6 @@ const MAX_NEWS_BYTES: usize = 256 * 1024;
 const MAX_LOGO_BYTES: usize = 1024 * 1024;
 const MAX_LISTED: usize = 500;
 const MAX_LINE: usize = 120;
-/// A price of Pro the file may name, in đồng.
-const PRO_PRICES: std::ops::RangeInclusive<u64> = 10_000..=50_000_000;
 /// A logo is kept no larger than this a side, in pixels.
 const LOGO_SIDE: u32 = 256;
 
@@ -46,8 +44,6 @@ pub struct News {
     pub share_url: Option<String>,
     /// Where the app sends what a user writes to the author.
     pub form_url: Option<String>,
-    /// What Pro costs, in đồng, in place of the price built into the app.
-    pub pro_price: Option<u64>,
     pub sponsors: Sponsors,
     /// The author's how-to videos, by what they show (a job of "Nhờ AI
     /// làm": `fill_form`, `id_cards`…).
@@ -133,7 +129,6 @@ impl News {
             music_url: link(self.music_url),
             share_url: link(self.share_url),
             form_url: link(self.form_url).filter(|url| url.starts_with(FORM_HOST)),
-            pro_price: self.pro_price.filter(|price| PRO_PRICES.contains(price)),
             sponsors: Sponsors {
                 organizations,
                 people,
@@ -477,18 +472,6 @@ mod tests {
         assert_eq!(form(at_google).as_deref(), Some(at_google));
         assert_eq!(form("https://example.com/macros/s/AKfycb/exec"), None);
         assert_eq!(form("https://script.google.com.example.com/x"), None);
-
-        // A price of Pro is one a person would set; anything else is none,
-        // and the app keeps its own.
-        let price = |price: &str| {
-            parse(format!(r#"{{"pro_price": {price}}}"#).as_bytes()).and_then(|news| news.pro_price)
-        };
-        assert_eq!(price("250000"), Some(250_000));
-        assert_eq!(
-            (price("0"), price("9999"), price("50000001")),
-            (None, None, None)
-        );
-        assert_eq!(price("\"free\""), None);
 
         // A long line is cut; a file of another kind, or too long, is none.
         let long = format!(r#"{{"sponsors": {{"people": ["{}"]}}}}"#, "x".repeat(400));

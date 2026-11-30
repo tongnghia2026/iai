@@ -62,14 +62,12 @@ impl<T: Send + 'static> Job<T> {
 /// say), read on a worker and read again once it is `fresh` no longer: the
 /// window's frame never waits on the disk, and what was read last stays
 /// shown while it is read again.
-#[cfg(feature = "pro")]
 pub(in crate::app) struct ReadAgain<T> {
     value: Option<T>,
     read_at: Option<std::time::Instant>,
     job: Option<Job<T>>,
 }
 
-#[cfg(feature = "pro")]
 impl<T> Default for ReadAgain<T> {
     fn default() -> Self {
         Self {
@@ -80,7 +78,6 @@ impl<T> Default for ReadAgain<T> {
     }
 }
 
-#[cfg(feature = "pro")]
 impl<T: Send + 'static> ReadAgain<T> {
     /// Once a frame while it is shown: take a read that ended, start one
     /// when due. True while a read is under way (the window keeps drawing
@@ -144,7 +141,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "pro")]
     #[test]
     fn a_read_again_keeps_what_it_read_until_the_next_read_ends() {
         let mut list: ReadAgain<u32> = ReadAgain::default();

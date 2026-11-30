@@ -551,7 +551,6 @@ pub struct DialogViewModel {
     /// The "Tô vùng" brush: the mask it paints, whether its strokes can be
     /// undone / redone, and the tinted mask over the canvas (texture and
     /// canvas-pixel rect).
-    #[cfg(feature = "pro")]
     pub portrait_brush: Option<crate::core::portrait::brush::MaskTarget>,
     pub portrait_brush_undo: bool,
     pub portrait_brush_redo: bool,
@@ -731,35 +730,12 @@ pub struct ChromeViewModel {
     pub news: std::sync::Arc<crate::author_news::Loaded>,
     /// Word to the author: where the message being sent stands.
     pub mail: MailView,
-    /// AI agents' access to the window (the Pro pack's AI gateway).
-    #[cfg(feature = "pro")]
+    /// AI agents' access to the window (the AI gateway).
     pub agent: AgentView,
-    /// "Nhờ AI làm": an errand for Gemini in Antigravity (Pro).
-    #[cfg(feature = "pro")]
+    /// "Nhờ AI làm": an errand for Gemini in Antigravity.
     pub errand: ErrandView,
-    /// "Việc nhanh": jobs iAi does on a folder by itself, no AI (Pro).
-    #[cfg(feature = "pro")]
+    /// "Việc nhanh": jobs iAi does on a folder by itself, no AI.
     pub quick: QuickView,
-    /// Pro on this machine, as its dialogs and the Help menu show it.
-    #[cfg(feature = "pro")]
-    pub pro: ProView,
-}
-
-/// Pro as its dialogs show it (see `crate::pro`).
-#[cfg(feature = "pro")]
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ProView {
-    pub status: crate::pro::Status,
-    /// This machine's code, as it is read out.
-    pub machine: String,
-    /// What Pro costs, in đồng.
-    pub price: u64,
-    /// Why the key last entered was not taken.
-    pub refused: Option<&'static str>,
-    /// This machine holds the author's signing key: "Cấp mã Pro" is on offer.
-    pub can_issue: bool,
-    /// The key the author last signed here, or why none was.
-    pub issued: Option<Result<crate::pro::issue::Issued, String>>,
 }
 
 /// A message to the author as its dialog shows it (see `crate::author_mail`).
@@ -783,20 +759,14 @@ pub enum SupportDialog {
     Sponsors,
     /// A message to the author, of this kind.
     Mail(crate::author_mail::Kind),
-    /// "Gói Pro": where Pro stands on this machine, and how it is bought.
-    Pro,
-    /// "Cấp mã Pro": the author signs a key.
-    ProIssue,
     /// "Model AI": the models of each feature on this machine.
     Models,
     /// "Cho AI điều khiển iAi": the switch, and what an agent is set up with
-    /// (the Pro pack's AI gateway).
-    #[cfg(feature = "pro")]
+    /// (the AI gateway).
     Agent,
 }
 
 /// AI agents' access to the window, as its dialog shows it.
-#[cfg(feature = "pro")]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentView {
     /// Agents on this machine may run commands in the window.
@@ -812,20 +782,19 @@ pub struct AgentView {
 }
 
 /// The jobs "Nhờ AI làm" offers.
-#[cfg(feature = "pro")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ErrandJob {
-    /// ID cards shot at a slant, laid flat four to an A4 page (Pro).
+    /// ID cards shot at a slant, laid flat four to an A4 page.
     #[default]
     IdCards,
-    /// An ID photo of each person, so many each, on photo paper (Pro).
+    /// An ID photo of each person, so many each, on photo paper.
     IdPhotos,
     /// A Word template of the shop's filled for its people from their ID
-    /// cards and what the person asks (Pro).
+    /// cards and what the person asks.
     FillForm,
     /// The ID photo open in the window, dressed anew or its missing
     /// shoulders filled by online AI; its face, hair and backdrop stay the
-    /// photo's (Pro).
+    /// photo's.
     DressIdPhoto,
     /// Photos of papers made clean and white for printing.
     ScanCleanup,
@@ -834,13 +803,12 @@ pub enum ErrandJob {
     EditPhoto,
     /// The picture open in the window (ornaments, a logo) redrawn as vector
     /// layers by the agent with iAi's tracing tools, checked against it,
-    /// saved as SVG and PDF (Pro).
+    /// saved as SVG and PDF.
     Vectorize,
     /// What the person writes.
     Other,
 }
 
-#[cfg(feature = "pro")]
 impl ErrandJob {
     pub const ALL: [ErrandJob; 8] = [
         ErrandJob::IdCards,
@@ -891,18 +859,6 @@ impl ErrandJob {
         self.on_open_photo() || self == ErrandJob::Vectorize
     }
 
-    /// It needs Pro's commands.
-    pub fn pro(self) -> bool {
-        matches!(
-            self,
-            ErrandJob::IdCards
-                | ErrandJob::IdPhotos
-                | ErrandJob::FillForm
-                | ErrandJob::DressIdPhoto
-                | ErrandJob::Vectorize
-        )
-    }
-
     /// Online AI (a model that draws the picture anew) may be offered for
     /// its hard cases; never for ID cards.
     pub fn online_ok(self) -> bool {
@@ -911,7 +867,6 @@ impl ErrandJob {
 }
 
 /// What an ID photo is dressed in when online AI may change it.
-#[cfg(feature = "pro")]
 pub const ERRAND_SHIRTS: [(&str, &str); 4] = [
     ("", "Giữ nguyên áo"),
     ("white_shirt", "Sơ mi trắng"),
@@ -920,7 +875,6 @@ pub const ERRAND_SHIRTS: [(&str, &str); 4] = [
 ];
 
 /// What the person filled in "Nhờ AI làm" (the folder is the app's).
-#[cfg(feature = "pro")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct ErrandForm {
     pub job: ErrandJob,
@@ -944,7 +898,6 @@ pub struct ErrandForm {
     pub print: String,
 }
 
-#[cfg(feature = "pro")]
 impl Default for ErrandForm {
     fn default() -> Self {
         Self {
@@ -962,7 +915,6 @@ impl Default for ErrandForm {
 }
 
 /// Antigravity on this machine, as "Nhờ AI làm" sees it.
-#[cfg(feature = "pro")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AntigravityState {
     /// Not installed (or never opened).
@@ -974,7 +926,6 @@ pub enum AntigravityState {
 }
 
 /// Another AI app iAi can be linked to from "Nhờ AI làm".
-#[cfg(feature = "pro")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AiAssistant {
     /// Claude Desktop and Claude Code.
@@ -983,7 +934,6 @@ pub enum AiAssistant {
     ChatGpt,
 }
 
-#[cfg(feature = "pro")]
 impl AiAssistant {
     pub const ALL: [Self; 2] = [Self::Claude, Self::ChatGpt];
 
@@ -996,7 +946,6 @@ impl AiAssistant {
 }
 
 /// Where one of them stands on this machine.
-#[cfg(feature = "pro")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AssistantView {
     pub which: AiAssistant,
@@ -1005,7 +954,6 @@ pub struct AssistantView {
 }
 
 /// The errand under way, as "Nhờ AI làm" shows it.
-#[cfg(feature = "pro")]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ErrandRunView {
     pub title: String,
@@ -1037,7 +985,6 @@ pub struct ErrandRunView {
 }
 
 /// "Nhờ AI làm" as its window shows it.
-#[cfg(feature = "pro")]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ErrandView {
     pub open: bool,
@@ -1052,8 +999,6 @@ pub struct ErrandView {
     pub folder: String,
     /// The photo open in the window (its tab's title), for "Sửa ảnh đang mở".
     pub photo: Option<String>,
-    /// Pro is open on this machine.
-    pub pro: bool,
     pub run: Option<ErrandRunView>,
     /// A job to show chosen, asked for elsewhere (the ID photo's "Thay áo"),
     /// counted so that the window takes it once.
@@ -1069,19 +1014,13 @@ pub enum QuickTask {
     #[default]
     ScanCleanup,
     /// Every portrait in the folder an ID photo, so many each, on photo
-    /// paper (Pro).
+    /// paper.
     IdPhotos,
     /// Every ID card photo in the folder laid flat on A4, each front beside
-    /// its back by the number both carry, in one tab (Pro).
+    /// its back by the number both carry, in one tab.
     IdCards,
     /// A saved skill that runs on a folder (its name).
     Skill(String),
-}
-
-impl QuickTask {
-    pub fn pro(&self) -> bool {
-        matches!(self, QuickTask::IdPhotos | QuickTask::IdCards)
-    }
 }
 
 /// A value a saved skill takes, as its form holds it.
@@ -1158,11 +1097,9 @@ pub struct QuickRunView {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QuickView {
     pub open: bool,
-    /// The folder of photos chosen (the one the Pro pack's "Nhờ AI làm"
+    /// The folder of photos chosen (the one "Nhờ AI làm"
     /// uses too).
     pub folder: String,
-    /// Pro is open on this machine.
-    pub pro: bool,
     pub skills: Vec<QuickSkill>,
     pub run: Option<QuickRunView>,
     /// A job to show chosen, asked for elsewhere, counted so that the
@@ -1171,7 +1108,6 @@ pub struct QuickView {
 }
 
 /// One saved skill as the agent dialog lists it.
-#[cfg(feature = "pro")]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SkillRow {
     /// Its folder's name.
@@ -1230,7 +1166,6 @@ pub struct ChannelsViewModel {
     pub alpha_thumbnails: std::sync::Arc<Vec<Vec<u8>>>,
 }
 /// The AI panel and extension-bridge status.
-#[cfg(feature = "pro")]
 pub struct AiViewModel {
     /// The tab in front of the "AI" window, while it is open.
     pub tab: Option<crate::ui::AiTab>,
@@ -1301,7 +1236,6 @@ pub struct UiData {
     /// The Channels panel.
     pub channels: ChannelsViewModel,
     /// The AI panel and extension-bridge status.
-    #[cfg(feature = "pro")]
     pub ai: AiViewModel,
     /// The welcome screen: recent files and their thumbnails.
     pub welcome: WelcomeViewModel,
@@ -1660,7 +1594,6 @@ impl Default for UiData {
                 portrait_detail: None,
                 portrait_neck: None,
                 portrait_clothes: None,
-                #[cfg(feature = "pro")]
                 portrait_brush: None,
                 portrait_brush_undo: false,
                 portrait_brush_redo: false,
@@ -1788,14 +1721,9 @@ impl Default for UiData {
                 models_busy: false,
                 news: Default::default(),
                 mail: Default::default(),
-                #[cfg(feature = "pro")]
                 agent: AgentView::default(),
-                #[cfg(feature = "pro")]
                 errand: ErrandView::default(),
-                #[cfg(feature = "pro")]
                 quick: QuickView::default(),
-                #[cfg(feature = "pro")]
-                pro: ProView::default(),
             },
             channels: ChannelsViewModel {
                 channels_write_mask: [true; 4],
@@ -1805,7 +1733,6 @@ impl Default for UiData {
                 channel_thumbnails: std::sync::Arc::new(Vec::new()),
                 alpha_thumbnails: std::sync::Arc::new(Vec::new()),
             },
-            #[cfg(feature = "pro")]
             ai: AiViewModel {
                 tab: None,
                 show_ai_panel: false,

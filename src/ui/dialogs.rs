@@ -1,32 +1,15 @@
 mod adjustment;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod agent;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod ai_errand;
 mod author_mail;
 mod document;
 mod filter;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod forms;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod id_photo;
 mod models;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod portrait;
 mod print;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod print_sheet;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
-mod pro;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod quick_tasks;
 mod scan_cleanup;
 mod select_ops;
@@ -37,24 +20,16 @@ mod text_font;
 mod update;
 mod vector_style;
 pub(crate) use adjustment::*;
-#[cfg(feature = "pro")]
 pub(crate) use agent::*;
-#[cfg(feature = "pro")]
 pub(crate) use ai_errand::*;
 pub(crate) use author_mail::*;
 pub(crate) use document::*;
 pub(crate) use filter::*;
-#[cfg(feature = "pro")]
 pub(crate) use forms::*;
 pub(crate) use models::*;
-#[cfg(feature = "pro")]
 pub(crate) use portrait::*;
 pub(crate) use print::*;
-#[cfg(feature = "pro")]
 pub(crate) use print_sheet::*;
-#[cfg(feature = "pro")]
-pub(crate) use pro::*;
-#[cfg(feature = "pro")]
 pub(crate) use quick_tasks::*;
 pub(crate) use scan_cleanup::*;
 pub(crate) use select_ops::*;
@@ -169,7 +144,6 @@ pub(crate) fn document_side_dialog_pos(
 #[allow(deprecated)]
 pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
     super::design_tools::show(ctx, data, actions);
-    #[cfg(feature = "pro")]
     super::pro_effects::show(ctx, data, actions);
     if data.dialogs.show_new_dialog {
         new_canvas_dialog(ctx, data, actions);
@@ -186,7 +160,6 @@ pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
     if data.dialogs.show_scan_cleanup_dialog {
         scan_cleanup_dialog(ctx, data, actions);
     }
-    #[cfg(feature = "pro")]
     if data.dialogs.show_portrait_dialog {
         // Its window shows one tab at a time.
         if data.ai.tab == Some(crate::ui::AiTab::Online) {
@@ -267,9 +240,8 @@ pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
     // The save prompts of a closing app come before the news of a newer one,
     // and before the ask to support its author.
     let closing = data.dialogs.show_exit_dialog || data.dialogs.show_close_dialog || save_failed;
-    // "Việc nhanh" (Pro): one window, by hand on one side and by AI on the
+    // "Việc nhanh": one window, by hand on one side and by AI on the
     // other; open as soon as either side is.
-    #[cfg(feature = "pro")]
     if (data.chrome.quick.open || data.chrome.errand.open) && !closing {
         tasks_window(ctx, data, actions);
     }
@@ -283,14 +255,7 @@ pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
             Some(SupportDialog::Support | SupportDialog::Updated) => {
                 support_dialog(ctx, data, actions)
             }
-            #[cfg(feature = "pro")]
-            Some(SupportDialog::Pro) => pro_dialog(ctx, data, actions),
-            #[cfg(feature = "pro")]
-            Some(SupportDialog::ProIssue) => pro_issue_dialog(ctx, data, actions),
-            #[cfg(not(feature = "pro"))]
-            Some(SupportDialog::Pro | SupportDialog::ProIssue) => {}
             Some(SupportDialog::Models) => models_dialog(ctx, data, actions),
-            #[cfg(feature = "pro")]
             Some(SupportDialog::Agent) => agent_dialog(ctx, data, actions),
             None => {}
         }

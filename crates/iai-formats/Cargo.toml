@@ -12,7 +12,7 @@ path = "src/lib.rs"
 
 [features]
 # Load the RAW decoders from iai_raw.dll at run time instead of linking them
-# in (see crates/iai-raw); a build with the Pro part needs it this way.
+# in (see crates/iai-raw).
 raw-dll = ["dep:libloading"]
 
 [dependencies]

@@ -69,6 +69,28 @@ pub fn decode_dynamic_with_icc(
     Ok((img, icc))
 }
 
+/// Decode to RGBA8 in sRGB, as [`import_color_managed`] does.
+pub fn decode_srgb(path: &Path) -> Result<image::RgbaImage, String> {
+    let (img, icc) = decode_dynamic_with_icc(path)?;
+    to_srgb(&img, icc.as_deref())
+}
+
+/// The picture at `path` made to fit `edge` × `edge`, in the colours it opens
+/// with on the canvas: its embedded profile converted to sRGB.
+pub fn decode_thumbnail(path: &Path, edge: u32) -> Result<image::RgbaImage, String> {
+    let (img, icc) = decode_dynamic_with_icc(path)?;
+    to_srgb(&img.thumbnail(edge, edge), icc.as_deref())
+}
+
+/// `img` as RGBA8, its colours taken from the profile `icc` to sRGB.
+pub fn to_srgb(img: &image::DynamicImage, icc: Option<&[u8]>) -> Result<image::RgbaImage, String> {
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let mut raw = rgba.into_raw();
+    apply_input_profile(&mut raw, icc);
+    image::RgbaImage::from_raw(w, h, raw).ok_or_else(|| "the picture lost pixels".to_string())
+}
+
 /// Decode + colour-manage into a ready [`Canvas`], preserving 16-bit precision
 /// when the source is 16-bit AND untagged or sRGB (colour correctness wins over
 /// precision for tagged non-sRGB sources, which take the 8-bit conversion path).

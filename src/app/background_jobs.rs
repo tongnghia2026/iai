@@ -146,10 +146,8 @@ pub struct BackgroundJobs {
     /// run once that query lands so the preview never keeps stale paper.
     pub(in crate::app) printer_refresh_queued: bool,
     /// Extension uploads being flattened + encoded off the UI thread.
-    #[cfg(feature = "pro")]
     pub(in crate::app) ext_uploads: Vec<crate::app::ext_bridge::PendingUpload>,
     /// Extension result images being decoded off the UI thread.
-    #[cfg(feature = "pro")]
     #[allow(clippy::type_complexity)]
     pub(in crate::app) ext_decodes: Vec<(
         crate::app::ext_bridge::EditOrigin,
@@ -205,10 +203,8 @@ pub struct BackgroundJobs {
     /// The pages of a multi-page "Làm sạch bản scan" not open yet.
     pub(in crate::app) scan_clean_pages: Option<crate::app::scan_cleanup_ops::ScanCleanPagesJob>,
     /// Gemini AI image-edit engine (see core/ai/edit.rs).
-    #[cfg(feature = "pro")]
     pub(in crate::app) ai_engine: crate::core::ai::edit::AiEditEngine,
     /// Browser-extension bridge: localhost WS server (see app/ext_bridge.rs).
-    #[cfg(feature = "pro")]
     pub(in crate::app) ext: crate::app::ext_bridge::ExtBridge,
 }
 

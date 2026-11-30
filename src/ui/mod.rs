@@ -2,14 +2,8 @@
 // Them panel moi: tao file moi, goi trong build()
 // KHONG bao gio import truc tiep tu app.rs
 
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod ai_panel;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod ai_progress;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub(crate) mod ai_window;
 pub mod artboard_bar;
 pub mod color_picker;
@@ -20,12 +14,8 @@ pub mod intent;
 pub mod library;
 pub mod menubar;
 pub mod panels;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod pro_effects;
 pub mod refine_select;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod retouch_gate;
 #[cfg(test)]
 pub(crate) mod snapshot;
@@ -1194,7 +1184,6 @@ pub(crate) fn frame(ctx: &mut egui::Ui, data: &UiData, out: &mut UiActions) {
             develop::build(ctx, data, &mut actions);
         }
         warp::build(ctx, data, &mut actions);
-        #[cfg(feature = "pro")]
         {
             ai_panel::build(ctx, data, &mut actions);
             ai_progress::build(ctx, data, &mut actions);

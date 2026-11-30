@@ -27,21 +27,22 @@ iAi reaches them only through [`crates/iai-raw`](crates/iai-raw), a thin layer
 over the two that is itself under `LGPL-2.1-or-later`. It is built one of two
 ways:
 
-- **A build of this repository** links `crates/iai-raw`, and the two crates
-  with it, into the executable. That build is free software as a whole (AGPL);
-  its corresponding source is this repository together with `Cargo.lock` and
-  the Cargo build instructions in `README.md`.
-- **The builds published on the Releases page** hold the Pro pack, which is
-  not open source. They do not link the two crates or `crates/iai-raw` into
-  `iai.exe`: they load them at run time from a file of its own beside it,
-  `iai_raw.dll`, through the C interface described in
-  [`crates/iai-raw-api`](crates/iai-raw-api) (`MIT`, text in its folder). Whoever
-  has such a build may modify the library and put their own `iai_raw.dll` in
-  place of the published one;
+- **As built by default, and as published on the Releases page**, the app does
+  not link the two crates or `crates/iai-raw` into `iai.exe`: it loads them at
+  run time from a file of its own beside it, `iai_raw.dll`, through the C
+  interface described in [`crates/iai-raw-api`](crates/iai-raw-api) (`MIT`,
+  text in its folder). Whoever has such a build may modify the library and put
+  their own `iai_raw.dll` in place of the published one;
   [`crates/iai-raw/README.md`](crates/iai-raw/README.md) says how. The
   corresponding source of a published `iai_raw.dll` is `crates/iai-raw` and
   `crates/iai-raw-api` at the commit the release is tagged on, with the
   versions `Cargo.lock` pins.
+- **A build with `--no-default-features`** links `crates/iai-raw`, and the two
+  crates with it, into the executable.
+
+Either way the app is free software as a whole (AGPL); its corresponding source
+is this repository together with `Cargo.lock` and the Cargo build instructions
+in `README.md`. `usvg`, which reads SVG shapes, is under MPL-2.0.
 
 Anyone redistributing either kind of build must keep this notice and the LGPL
 text with it, and must not add terms that prohibit modifying the LGPL
@@ -60,12 +61,11 @@ The full LGPL-2.1 text is in [`licenses/LGPL-2.1.txt`](licenses/LGPL-2.1.txt).
 The corresponding common license texts and DirectML copyright notice are in
 `licenses/Apache-2.0.txt` and `licenses/DirectML-MIT.txt`.
 
-## Model artifacts of the Pro pack
+## Model artifacts of ID photos and portraits
 
-The Pro pack of the published builds (ID photo, portrait retouch; see
-`README.md`) runs these models. Neural-network binaries are not in Git; each
-user or binary distributor must obtain and distribute a model under its
-upstream terms.
+ID photos, portrait retouch and reading ID cards run these models.
+Neural-network binaries are not in Git; each user or binary distributor must
+obtain and distribute a model under its upstream terms.
 
 | Artifact | Upstream license | Local notice |
 |---|---|---|

@@ -44,13 +44,21 @@ save documents through it, or run a script of commands headless (`iai.exe run`).
 - **Formats** — imports PNG, JPEG, TIFF, WebP, BMP, PSD, RAW (broad camera coverage, including Canon CR3) and multi-page PDF; exports PNG, JPEG, TIFF, WebP, BMP, multi-page PDF, and vector **SVG** (web / cut plotters), plus the native `.iai` project format (raster + vector, 16-bit)
 - **16-bit** editing — RAW / 16-bit PNG / TIFF decode to a 16-bit master that survives Develop, global adjustments, the common raster edits (paint, fill, crop, flip, rotate, resize, merge, filters) and a `.iai` save/reopen round-trip; display is 8-bit-dithered (see the [bit-depth capability matrix](docs/bit-depth-and-color-capability.md))
 - **GPU-accelerated** hybrid compositing (wgpu / WGSL) — raster tiles and tessellated vector geometry drawn on the same surface
-- **AI** — subject masking (Select Subject) and content-aware fill / repair on local ONNX models, with DirectML acceleration. The published builds add the **Pro pack** (see [below](#the-pro-pack))
+- **AI** — subject masking (Select Subject) and content-aware fill / repair on local ONNX models, with DirectML acceleration
+- **ID photos and portraits** — cut out, framed from the eyes and chin, on white or blue; portrait retouch; print sheets; ID cards sorted from a folder and laid out on A4
+- **AI helpers** — Gemini / ChatGPT editing through your own account (with the [browser extension](extension/README.md) or an API key), and **"Nhờ AI làm"** (ask the AI): an agent fills in Word forms, or redraws a logo or a design from a picture as editable vectors, with PDF / SVG / DXF vector import and EPS / CMYK export for print
 - **Updates** — the Windows build checks this repository's [Releases](https://github.com/tongnghia2026/iai/releases) and offers each new version, with a short note of what changed
 - **Flight recorder** — a journal of what was done and where the app stalled, kept on the user's machine, to find the cause of a freeze or crash
 
 ## Installation
 
-**Windows users** can download a ready-made build from [Releases](https://github.com/tongnghia2026/iai/releases); it updates itself.
+### Download for Windows (no build needed)
+
+1. Download **[iAi-windows.zip](https://github.com/tongnghia2026/iai/releases/latest/download/iAi-windows.zip)**.
+2. Right-click it, **Extract All…**, into a folder you keep (not inside the zip).
+3. Open the **iAi** folder and double-click **iai.exe**. If Windows says it protected your PC: **More info → Run anyway**.
+
+It updates itself afterwards. The AI features each need a model: **Help ▸ Model AI…** shows which, and fetches the ones that may be fetched.
 
 iAi is built from source with Cargo. The steps below take you from a clean machine to a running build on **Windows**, **macOS** and **Linux**, including installing Git and the Rust toolchain.
 
@@ -66,7 +74,7 @@ For Macs with an Apple chip (M1, M2, M3, M4):
 2. Drag **iAi** onto the **Applications** folder beside it.
 3. Open iAi from Applications. The first time, macOS says it cannot verify the app (it is not signed with an Apple developer account): open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**. This is asked only once.
 
-The Mac download is the free core, without the Pro pack. It updates itself like the Windows build (Help ▸ Kiểm tra cập nhật) from the first release that carries the Mac files; until then, for a newer build, download the file again. Intel Macs: build from source as below.
+It updates itself like the Windows build (Help ▸ Kiểm tra cập nhật) from the first release that carries the Mac files; until then, for a newer build, download the file again. Intel Macs: build from source as below.
 
 ### Windows
 
@@ -211,7 +219,7 @@ cargo run --release --bin iai
 Use `cargo check` for a quick compile test. Before a release build, run the tests of every crate:
 
 ```bash
-cargo test --workspace --lib --no-default-features
+cargo test --workspace --lib
 cargo xtask lints
 ```
 
@@ -279,10 +287,12 @@ crates/
 ├── iai-layout/      Mail merge (CSV / Excel into templates)
 ├── iai-print/       Printing straight to a Windows printer
 ├── iai-ai/          Local ONNX models (DirectML with a CPU fallback)
+├── iai-pro/         Portrait retouch, ID photos, print sheets, forms, vector redraws
 ├── iai-engine/      The command engine the GUI, scripts and agents call
 ├── iai-automation/  MCP over stdio, the bridge to a running app, permissions
 ├── iai-raw/         The RAW decoders (rawloader, rawler) behind one interface
 └── iai-raw-api/     That interface: what a decoded RAW file is to the app
+extension/           The browser extension behind Gemini / ChatGPT editing
 xtask/               cargo xtask: lints, layers, export, model bundles
 docs/agent/          Guide for driving iAi from an AI agent (MCP)
 ```
@@ -318,27 +328,12 @@ Contributions are accepted under [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Contributor License Agreement](CLA.md), which keep this dual-licensing option
 available.
 
-### The Pro pack
+### Everything is free
 
-This repository is the core of iAi, whole: `cargo run --release --bin iai` builds an
-editor with everything listed above except the Pro pack.
-
-The Pro pack ("Gói Pro") is, in the published builds: the **AI** window — ID
-photos (cut out, framed from the eyes and chin, on white or blue), portrait
-retouch, print sheets, ID cards sorted from a folder and laid out on A4, and
-Gemini / ChatGPT editing such as a change of clothes; and **"Nhờ AI làm"**
-(ask the AI), where an AI agent does a job in iAi for you — filling in forms
-from ID cards, or redrawing a logo or a design from a picture as editable
-vectors, with PDF / SVG / DXF vector import and EPS / CMYK export for print. It is a
-separate work of the author, is not in this repository and is not released
-under the AGPL. The published builds are made by the author from this source
-together with the Pro pack; there it runs for a 7-day trial, then asks for a Pro
-key: a one-time purchase, one key per machine, bought from inside the app
-(Help ▸ "Gói Pro"). The rest of iAi stays free of charge.
-
-In the source, the Pro pack is the `pro` Cargo feature: the places where the
-core calls into it are marked `#[cfg(feature = "pro")]`, and the modules they
-name are the ones that are not here.
+Earlier builds sold part of iAi as a "Pro pack". That is over: since the end of
+November 2026 the whole program is in this repository, under the license above, and
+nothing in it asks for a key. A key entered in an older build does no harm and
+is no longer looked at.
 
 The published builds do not link the two LGPL libraries that decode camera RAW
 files into `iai.exe`: they load them from `iai_raw.dll`, a file beside it
@@ -353,7 +348,7 @@ If iAi is useful to you, you can support its development:
 - **PayPal** — [paypal.me/TongNghia3999](https://paypal.me/TongNghia3999)
 - **Bank transfer (ACB, Vietnam)** — account `18278961`, TONG VAN NGHIA
 
-Buying a packaged build or a commercial license also directly supports the work.
+A commercial license also directly supports the work.
 
 ## Contact
 

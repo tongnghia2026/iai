@@ -171,7 +171,6 @@ impl Maxflow {
 
     /// Add terminal capacity to node `i`: > 0 towards the source, < 0 towards
     /// the sink.
-    #[cfg(feature = "pro")]
     pub fn add_terminal(&mut self, i: usize, c: i32) {
         self.tr[i] = self.tr[i].saturating_add(c);
     }

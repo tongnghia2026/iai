@@ -100,6 +100,21 @@ fn thumbs_dir() -> Option<PathBuf> {
     ensure_data_child_dir("thumbs")
 }
 
+/// What the files of the cache are named with first: how they were made.
+/// Those of another making are thrown away (before 30/11/2026 the colour
+/// profile of a photo was left out, and many came out dark).
+const THUMB_MAKING: &str = "srgb_";
+
+/// Throw away the cached thumbnails of another making in `dir`.
+fn drop_older_thumbs(dir: &Path) {
+    for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".jpg") && !name.starts_with(THUMB_MAKING) {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
+}
+
 /// Stable on-disk key for a file's thumbnail: the path plus its modification
 /// time, so editing a file in place invalidates its cached thumbnail.
 fn thumb_key(path: &Path) -> String {
@@ -114,8 +129,12 @@ fn thumb_key(path: &Path) -> String {
     format!("{:016x}", hasher.finish())
 }
 
+fn thumb_cache_name(key: &str) -> String {
+    format!("{THUMB_MAKING}{key}.jpg")
+}
+
 fn thumb_cache_file(path: &Path) -> Option<PathBuf> {
-    Some(thumbs_dir()?.join(format!("{}.jpg", thumb_key(path))))
+    Some(thumbs_dir()?.join(thumb_cache_name(&thumb_key(path))))
 }
 
 fn color_image_from_rgba(img: &image::RgbaImage) -> egui::ColorImage {
@@ -123,15 +142,16 @@ fn color_image_from_rgba(img: &image::RgbaImage) -> egui::ColorImage {
     egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw())
 }
 
-/// Decode a source image (a RAW's embedded preview, or a normal image) into an
-/// RGBA `DynamicImage`. `None` for a missing/undecodable file.
-fn load_source(path: &Path) -> Option<image::DynamicImage> {
+/// A thumbnail of a source image (a RAW's embedded preview, or a normal image)
+/// in the colours it opens with. `None` for a missing/undecodable file.
+fn make_thumb(path: &Path) -> Option<image::RgbaImage> {
     if crate::formats::raw::is_raw_path(path) {
         let preview = crate::formats::raw_preview::extract(path)?;
         let buf = image::RgbaImage::from_raw(preview.width, preview.height, preview.rgba)?;
-        Some(image::DynamicImage::ImageRgba8(buf))
+        let preview = image::DynamicImage::ImageRgba8(buf);
+        Some(preview.thumbnail(THUMB_MAX, THUMB_MAX).to_rgba8())
     } else {
-        image::open(path).ok()
+        crate::formats::decode_thumbnail(path, THUMB_MAX).ok()
     }
 }
 
@@ -146,8 +166,7 @@ fn produce_thumb(path: &Path) -> Option<egui::ColorImage> {
     {
         return Some(color_image_from_rgba(&img.to_rgba8()));
     }
-    let source = load_source(path)?;
-    let thumb = source.thumbnail(THUMB_MAX, THUMB_MAX).to_rgba8();
+    let thumb = make_thumb(path)?;
     let color = color_image_from_rgba(&thumb);
     if let Some(cache) = &cache {
         // JPEG has no alpha; the thumbnails are opaque photos, so drop it.
@@ -181,6 +200,11 @@ impl ThumbCache {
         let (req_tx, req_rx) = std::sync::mpsc::channel::<PathBuf>();
         let (res_tx, res_rx) = std::sync::mpsc::channel::<(PathBuf, egui::ColorImage)>();
         std::thread::spawn(move || {
+            if !cfg!(test)
+                && let Some(dir) = thumbs_dir()
+            {
+                drop_older_thumbs(&dir);
+            }
             while let Ok(path) = req_rx.recv() {
                 // A file that fails to decode simply never sends a result; it
                 // stays flagged as requested so it is not retried in a loop.
@@ -331,7 +355,7 @@ impl LibraryGrid {
 
 /// True for files the grid shows: camera RAW (rendered from its embedded
 /// preview) and the ordinary raster formats the thumbnailer can decode. PSD/PDF
-/// are excluded — the thumbnail path (`image::open`) cannot render them.
+/// are excluded — the thumbnail path cannot render them.
 pub(crate) fn is_supported_image(path: &Path) -> bool {
     if crate::formats::raw::is_raw_path(path) {
         return true;
@@ -556,6 +580,65 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 30/11: photos sent over Zalo carry a linear-light profile; their
+    /// thumbnails left it out and came out far darker than the photo opened.
+    #[test]
+    fn a_thumbnail_has_the_colours_the_photo_opens_with() {
+        use image::ImageEncoder;
+        let white = lcms2::CIExyY {
+            x: 0.3127,
+            y: 0.3290,
+            Y: 1.0,
+        };
+        let at = |x, y| lcms2::CIExyY { x, y, Y: 1.0 };
+        let primaries = lcms2::CIExyYTRIPLE {
+            Red: at(0.64, 0.33),
+            Green: at(0.30, 0.60),
+            Blue: at(0.15, 0.06),
+        };
+        let line = lcms2::ToneCurve::new(1.0);
+        let linear = lcms2::Profile::new_rgb(&white, &primaries, &[&line, &line, &line])
+            .unwrap()
+            .icc()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("iai_thumb_icc_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("linear.png");
+        let mut encoder =
+            image::codecs::png::PngEncoder::new(std::fs::File::create(&path).unwrap());
+        encoder.set_icc_profile(linear).unwrap();
+        let grey = [90u8, 90, 90].repeat(64 * 48);
+        encoder
+            .write_image(&grey, 64, 48, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        let (opened, ..) = crate::formats::import_color_managed(&path).unwrap();
+        let thumb = make_thumb(&path).unwrap();
+        let shown = thumb.get_pixel(20, 20).0;
+        assert!(shown[0] > 140, "linear 90 is a light grey: {shown:?}");
+        for c in 0..3 {
+            assert!(
+                shown[c].abs_diff(opened[c]) <= 1,
+                "{shown:?} {:?}",
+                &opened[..3]
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn thumbnails_of_another_making_are_thrown_away() {
+        let dir = std::env::temp_dir().join(format!("iai_thumb_old_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let kept = thumb_cache_name("0123");
+        for name in ["00078b96132d4949.jpg", kept.as_str(), "note.txt"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        drop_older_thumbs(&dir);
+        assert!(!dir.join("00078b96132d4949.jpg").exists());
+        assert!(dir.join(&kept).exists() && dir.join("note.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn record_dedupes_and_orders_newest_first() {

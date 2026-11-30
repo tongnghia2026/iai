@@ -58,11 +58,7 @@ impl App {
         if !news {
             return;
         }
-        // "Bản Pro" sends the machine's code this way, and says how it went.
-        let watched = matches!(
-            self.shell.ui.support_dialog,
-            Some(SupportDialog::Mail(_) | SupportDialog::Pro)
-        );
+        let watched = matches!(self.shell.ui.support_dialog, Some(SupportDialog::Mail(_)));
         if !watched {
             let said = match &status {
                 Status::Sent => "Đã gửi tới tác giả. Cảm ơn bạn!".to_string(),

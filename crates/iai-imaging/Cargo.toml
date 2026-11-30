@@ -10,10 +10,6 @@ publish = false
 name = "iai_imaging"
 path = "src/lib.rs"
 
-[features]
-# The Pro part's use of the graph cut (portrait masks).
-pro = []
-
 [dependencies]
 iai-doc = { path = "../iai-doc" }
 iai-raster = { path = "../iai-raster" }

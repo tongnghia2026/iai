@@ -133,7 +133,6 @@ pub struct DocumentIntent {
     pub redo: bool,
     pub jump_history: Option<usize>,
     /// "Xếp ảnh in": lay the active photo out on a print sheet.
-    #[cfg(feature = "pro")]
     pub impose_sheet: Option<(
         crate::core::imposition::Sheet,
         crate::core::imposition::SheetOptions,
@@ -141,7 +140,6 @@ pub struct DocumentIntent {
     /// "Xếp ảnh in": choose the folder of photos to lay out.
     pub pick_print_folder: bool,
     /// "Xếp ảnh in": lay the chosen folder's photos out on print sheets.
-    #[cfg(feature = "pro")]
     pub impose_folder: Option<(
         crate::core::imposition::FolderSheets,
         crate::core::imposition::SheetOptions,
@@ -744,7 +742,6 @@ pub struct DialogIntent {
     /// Show the dialog's Ảnh thẻ side (true) or its Chân dung one.
     pub set_portrait_side: Option<bool>,
     /// Make the ID photo as asked, or make the one just made again.
-    #[cfg(feature = "pro")]
     pub run_id_photo: Option<crate::core::id_photo::IdPhotoRequest>,
     /// Live-preview request: sliders, faces switched on, preview on/off, and
     /// whether to tint the detected areas instead.
@@ -759,13 +756,11 @@ pub struct DialogIntent {
     /// Apply the portrait retouch as a new layer.
     pub apply_portrait: Option<(crate::core::portrait_recipe::PortraitSettings, Vec<bool>)>,
     /// With `apply_portrait`: then lay the result out on this print sheet.
-    #[cfg(feature = "pro")]
     pub portrait_sheet: Option<(
         crate::core::imposition::Sheet,
         crate::core::imposition::SheetOptions,
     )>,
     /// Pick the mask the "Tô vùng" brush paints (`Some(None)` puts it away).
-    #[cfg(feature = "pro")]
     pub set_portrait_brush: Option<Option<crate::core::portrait::brush::MaskTarget>>,
     /// Undo / redo a "Tô vùng" stroke.
     pub portrait_brush_undo: bool,
@@ -854,25 +849,14 @@ pub struct ChromeIntent {
     pub send_to_author: Option<crate::author_mail::Outgoing>,
     /// The outcome of the last message has been read.
     pub author_mail_read: bool,
-    /// Start the week of Pro trial.
-    pub pro_trial: bool,
-    /// Take this text as the machine's Pro key.
-    pub pro_key: Option<String>,
-    /// The author signs a Pro key (see `crate::pro::issue`).
-    #[cfg(feature = "pro")]
-    pub pro_issue: Option<crate::pro::issue::Ask>,
     /// Let AI agents on this machine run commands in the window, or stop
-    /// (the Pro pack's AI gateway, as the four below).
-    #[cfg(feature = "pro")]
+    /// (the AI gateway, as the four below).
     pub agent_control: Option<bool>,
     /// Show the skill library's folder in Explorer.
-    #[cfg(feature = "pro")]
     pub open_skills_folder: bool,
     /// Take this skill out of the library (it is kept aside, not deleted).
-    #[cfg(feature = "pro")]
     pub remove_skill: Option<String>,
     /// "Nhờ AI làm": what the person did in its window.
-    #[cfg(feature = "pro")]
     pub errand: Option<ErrandIntent>,
     /// "Việc nhanh": what the person did in its window.
     pub quick: Option<QuickIntent>,
@@ -883,7 +867,6 @@ pub struct ChromeIntent {
     pub window_drag: bool,
 }
 /// What the person does in "Nhờ AI làm".
-#[cfg(feature = "pro")]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ErrandIntent {
     Open,
@@ -973,7 +956,6 @@ pub enum AiTab {
 }
 
 /// AI panel commands and extension-bridge runs.
-#[cfg(feature = "pro")]
 #[derive(Default, PartialEq)]
 pub struct AiIntent {
     /// Open the "AI" window on this tab, or bring the tab to the front of
@@ -1035,7 +1017,6 @@ pub struct UiActions {
     /// Channels panel commands.
     pub channels: ChannelsIntent,
     /// AI panel commands and extension-bridge runs.
-    #[cfg(feature = "pro")]
     pub ai: AiIntent,
     /// Preferences edits, applied + persisted by the app.
     pub settings: SettingsIntent,

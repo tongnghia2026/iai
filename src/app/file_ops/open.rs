@@ -1767,11 +1767,9 @@ impl App {
                     file_io::FileDialogResult::PickedPrintFolder(dir) => {
                         self.set_print_folder(dir);
                     }
-                    #[cfg(feature = "pro")]
                     file_io::FileDialogResult::PickedCardFolder(dir) => {
                         self.card_folder_picked(dir);
                     }
-                    #[cfg(feature = "pro")]
                     file_io::FileDialogResult::PickedPhotoFolder(dir) => {
                         self.shell.photo_folder = Some(dir);
                     }
@@ -1784,7 +1782,6 @@ impl App {
                     file_io::FileDialogResult::PickedSignature(path) => {
                         self.place_signature(path);
                     }
-                    #[cfg(feature = "pro")]
                     file_io::FileDialogResult::PickedForForms(pick, paths) => {
                         self.forms_picked(pick, paths);
                     }

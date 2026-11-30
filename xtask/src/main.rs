@@ -10,8 +10,8 @@
 //!   `xtask/intent-budget.txt`; the numbers only go down.
 //! - `panic-hunt`: every command called with params made from its JSON Schema
 //!   to probe its edges (`iai_engine::hunt`); fails on a panic or a hang.
-//! - `export-public [--sync] <folder>`: the public tree, HEAD less the Pro
-//!   part (`export_public.rs` says how).
+//! - `export-public [--sync] <folder>`: the public tree, HEAD less the
+//!   working notes (`export_public.rs` says how).
 //! - `bundle-models --from <folder> --out <folder>`: the model packs of
 //!   link 2 («Gói cơ bản», «Gói chân dung»), from a folder of models, by the
 //!   model table of iai-ai (`bundle_models.rs` says how).
@@ -53,8 +53,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// The panic hunt is a test of iai-engine (the free core's commands) and of
-/// the app (the Pro pack's): run both.
+/// The panic hunt is a test of iai-engine (the core's commands) and of
+/// the app (those of iai-pro): run both.
 fn panic_hunt() -> Result<(), String> {
     for args in [
         &["test", "-p", "iai-engine", "--lib", "panic_hunt"][..],

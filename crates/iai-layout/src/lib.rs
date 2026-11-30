@@ -1,4 +1,4 @@
-//! Data for filling templates: CSV / Excel rows (the Pro pack's vector
+//! Data for filling templates: CSV / Excel rows (the vector
 //! templates) and file names made from them.
 
 #![forbid(unsafe_code)]

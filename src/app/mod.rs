@@ -1,12 +1,8 @@
 pub mod actions;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod agent_link;
 pub mod arrow_ops;
 pub mod autosave;
 pub mod background_jobs;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod card_edit;
 pub mod commands;
 mod cursor;
@@ -17,26 +13,16 @@ pub mod docmgr;
 pub mod document_session;
 pub mod editor_interaction;
 pub mod engine;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod errands;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod ext_bridge;
 pub mod file_ops;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod forms_errand;
 pub mod grid_warp;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod id_photo_ops;
 pub mod input;
 mod jobs;
 pub mod library;
 pub mod models_ops;
-#[cfg(not(feature = "pro"))]
-mod no_pro;
 pub mod node_ops;
 pub mod os_clipboard;
 pub mod palette;
@@ -45,15 +31,9 @@ pub mod path_display;
 pub mod path_gradient;
 pub mod path_style;
 pub mod pen_ops;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod portrait_brush;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod portrait_ops;
 pub mod powerclip_ops;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub mod quick_tasks;
 mod raw_memory;
 pub mod render;

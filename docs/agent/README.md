@@ -68,7 +68,7 @@ the agent opens the picture in iAi and goes on with iAi's commands.
   (`layer.place {doc, from: {path}, fit: "cover", name: "AI: …"}`) and exports a copy to
   `<name>_AI.jpg` beside it.
 
-"Thay áo, lấp vai ảnh thẻ đang mở (AI online)" (Pro; also the **Thay áo, lấp vai bằng AI…**
+"Thay áo, lấp vai ảnh thẻ đang mở (AI online)" (also the **Thay áo, lấp vai bằng AI…**
 button of the made ID photo, which applies the retouch shown first) is for a tight shot whose
 shoulders the ID photo's frame cut off, or for other clothes, without the AI's redraw moving
 the face:
@@ -129,7 +129,7 @@ script's first call). An MCP batch (`iai_command_batch`) holds at most 256 calls
   `iai_ai_inpaint`, `iai_text_add`, `iai_vector_add_shape`, `iai_analyze_region`,
   `iai_export_pdf`, `iai_file_save`, `iai_file_list`, `iai_file_contact_sheet`,
   `iai_image_perspective_crop`, `iai_image_adjust`, `iai_image_auto_levels`,
-  `iai_image_filter`, `iai_image_scan_cleanup`, `iai_layer_place`, and (Pro)
+  `iai_image_filter`, `iai_image_scan_cleanup`, `iai_layer_place`, and
   `iai_id_photo_make`, `iai_id_photo_batch`, `iai_print_impose_sheet`, `iai_print_card_sheet`;
   the others (`edit.fill`, `edit.clear`, `select.ellipse`, `select.polygon`, `select.modify`,
   `select.color_range`, `select.wand`, `layer.transform`, `layer.duplicate`, `layer.merge_down`,
@@ -159,9 +159,6 @@ listed. Resources: `iai://session`, `iai://commands`, `iai://doc/{id}`.
 - **The person comes first.** On the open window, while the person is in the middle of an
   edit (a transform, a text being typed, a dialog with a preview, Develop), changes are
   refused with `busy` — queries still answer. Ask again a little later.
-- **Pro commands** (`id_photo.make`, `id_photo.batch`, `print.impose_sheet`,
-  `print.card_sheet`) run when this machine's Pro is unlocked or on trial; otherwise they
-  answer `permission_denied` saying where the person opens Pro (Help ▸ Gói Pro).
 - **Long batches:** `doc.close` a photo once it is written, so a hundred photos do not stay
   open at once (a document with changes not saved needs `discard: true`).
 

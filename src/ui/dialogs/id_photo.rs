@@ -1,0 +1,557 @@
+//! The "Ảnh thẻ" side of the Auto retouch dialog: one click turns a portrait into an
+//! ID photo (2×3, 3×4 or 4×6) framed from the eyes and chin, levelled, with
+//! the person on its own layer over white or blue; the retouch sliders below
+//! then work on it. Once it is made, changing the size, the framing frames
+//! it again at once. The options are remembered in prefs.json
+//! (key `id_photo`), and the preset the sliders start from (key
+//! `id_photo_preset`).
+
+use super::*;
+use crate::core::id_photo::{DEFAULT_WIDEN, IdPhotoOptions, IdPhotoRequest};
+use crate::core::imposition::{Backdrop, PhotoKind};
+use crate::core::portrait::PortraitSettings;
+use crate::core::portrait::presets::Preset;
+use crate::ui::{ErrandIntent, ErrandJob};
+use egui_phosphor::regular as ph;
+
+const PREFS_KEY: &str = "id_photo";
+const PRESET_KEY: &str = "id_photo_preset";
+const OPTIONS_ID: &str = "id_photo_options";
+const MAKE_LABEL: &str = "Làm ảnh thẻ tự động";
+const DRESS_LABEL: &str = "Thay áo AI…";
+
+/// The sliders the Ảnh thẻ side opens with: the preset used last, if it is
+/// still kept.
+/// The side's sliders, set aside while a retouch started here goes on with a
+/// photo already made ("Chỉnh tiếp ảnh này") and has the dialog's sliders:
+/// with them, whether that retouch has begun. The dialog gives them back
+/// when it ends, so the next photo is made from them and not from what that
+/// retouch was left at.
+pub(super) const ASIDE_KEY: &str = "id_photo_sliders_aside";
+
+/// Set `settings` aside for such a retouch, unless some already are.
+pub(super) fn set_aside(ctx: &egui::Context, settings: PortraitSettings) {
+    let id = egui::Id::new(ASIDE_KEY);
+    ctx.data_mut(|d| {
+        if d.get_temp::<(PortraitSettings, bool)>(id).is_none() {
+            d.insert_temp(id, (settings, false));
+        }
+    });
+}
+
+/// The sliders a photo is made from: those set aside, else the dialog's.
+fn making_from(ctx: &egui::Context, settings: &PortraitSettings) -> PortraitSettings {
+    ctx.data_mut(|d| d.get_temp::<(PortraitSettings, bool)>(egui::Id::new(ASIDE_KEY)))
+        .map_or(*settings, |(aside, _)| aside)
+}
+
+pub(super) fn starting_settings(presets: &[Preset]) -> PortraitSettings {
+    let name: String = load_pref(PRESET_KEY).unwrap_or_default();
+    presets
+        .iter()
+        .find(|p| p.name == name)
+        .map_or_else(PortraitSettings::default, |p| p.settings)
+}
+
+/// A preset's name on its chip: "Ảnh thẻ nữ" is "Nữ" here.
+fn chip_name(name: &str) -> String {
+    let short = name.strip_prefix("Ảnh thẻ ").unwrap_or(name);
+    let mut letters = short.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
+}
+
+const LABEL_WIDTH: f32 = 38.0;
+const CHIP_HEIGHT: f32 = 28.0;
+const CHIP_GAP: f32 = 6.0;
+const CHIP_PADDING: f32 = 9.0;
+const CHIP_TEXT: f32 = 13.5;
+const SWATCH: f32 = 13.0;
+/// The blue of what is chosen and of the button that makes the photo.
+const BLUE: egui::Color32 = egui::Color32::from_rgb(30, 110, 220);
+const BLUE_HOVERED: egui::Color32 = egui::Color32::from_rgb(52, 130, 238);
+const BLUE_PRESSED: egui::Color32 = egui::Color32::from_rgb(24, 92, 188);
+const BLUE_EDGE: egui::Color32 = egui::Color32::from_rgb(120, 185, 255);
+
+/// A choice among a few: its text, whether it is the one chosen, and the
+/// colour of the square before its text, if it has one.
+struct Chip<'a> {
+    text: &'a str,
+    chosen: bool,
+    swatch: Option<[u8; 3]>,
+}
+
+impl<'a> Chip<'a> {
+    fn new(text: &'a str, chosen: bool) -> Self {
+        Self {
+            text,
+            chosen,
+            swatch: None,
+        }
+    }
+}
+
+/// Chips of these widths in lines no wider than `width`: as few lines as
+/// hold them, and those as even as they go. Each line is a range of chips.
+fn chip_lines(widths: &[f32], width: f32) -> Vec<std::ops::Range<usize>> {
+    let pack = |limit: f32| {
+        let mut lines = Vec::new();
+        let (mut start, mut used) = (0, 0.0);
+        for (i, w) in widths.iter().enumerate() {
+            let longer = used + CHIP_GAP + w;
+            if i > start && longer > limit {
+                lines.push(start..i);
+                (start, used) = (i, *w);
+            } else {
+                used = if i == start { *w } else { longer };
+            }
+        }
+        if start < widths.len() {
+            lines.push(start..widths.len());
+        }
+        lines
+    };
+    let count = pack(width).len();
+    // The narrowest limit that takes no more lines evens them out.
+    let (mut low, mut high) = (0.0, width);
+    for _ in 0..16 {
+        let middle = (low + high) / 2.0;
+        if pack(middle).len() <= count {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    pack(high)
+}
+
+fn row_label(ui: &mut egui::Ui, text: &str) {
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(LABEL_WIDTH, CHIP_HEIGHT), egui::Sense::hover());
+    ui.painter().text(
+        rect.left_center() + egui::vec2(2.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        text,
+        egui::FontId::proportional(12.5),
+        egui::Color32::from_gray(185),
+    );
+}
+
+/// One chip in `rect`: blue while it is the one chosen.
+fn paint_chip(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response, chip: &Chip) {
+    let visuals = ui.visuals();
+    let (fill, edge, colour) = if chip.chosen {
+        (BLUE, BLUE_EDGE, egui::Color32::WHITE)
+    } else if response.hovered() {
+        (
+            visuals.widgets.hovered.weak_bg_fill,
+            egui::Color32::from_gray(150),
+            visuals.strong_text_color(),
+        )
+    } else {
+        (
+            visuals.faint_bg_color,
+            egui::Color32::from_gray(112),
+            visuals.text_color(),
+        )
+    };
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect(
+        rect,
+        5.0,
+        fill,
+        egui::Stroke::new(1.0_f32, edge),
+        egui::StrokeKind::Inside,
+    );
+    let font = if chip.chosen {
+        crate::ui::theme::bold_font(ui.ctx(), CHIP_TEXT)
+    } else {
+        egui::FontId::proportional(CHIP_TEXT)
+    };
+    let text = painter.layout_no_wrap(chip.text.to_owned(), font, colour);
+    let before = chip.swatch.map_or(0.0, |_| SWATCH + 6.0);
+    let mut left = (rect.center().x - (before + text.size().x) / 2.0).max(rect.left() + 4.0);
+    if let Some(c) = chip.swatch {
+        let square = egui::Rect::from_min_size(
+            egui::pos2(left, rect.center().y - SWATCH / 2.0),
+            egui::vec2(SWATCH, SWATCH),
+        );
+        painter.rect(
+            square,
+            2.0,
+            egui::Color32::from_rgb(c[0], c[1], c[2]),
+            egui::Stroke::new(1.0_f32, egui::Color32::from_gray(235)),
+            egui::StrokeKind::Outside,
+        );
+        left += before;
+    }
+    let top = rect.center().y - text.size().y / 2.0;
+    painter.galley(egui::pos2(left, top), text, colour);
+}
+
+/// A row of choices: its name, then its chips stretched to fill the width,
+/// on as many lines as they need. Returns the chip clicked and the row.
+fn chip_row(ui: &mut egui::Ui, label: &str, chips: &[Chip]) -> (Option<usize>, egui::Response) {
+    let mut clicked = None;
+    let row = ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(CHIP_GAP, CHIP_GAP);
+        row_label(ui, label);
+        let width = ui.available_width();
+        // Measured in bold: choosing a chip must not move the others.
+        let bold = crate::ui::theme::bold_font(ui.ctx(), CHIP_TEXT);
+        let natural: Vec<f32> = chips
+            .iter()
+            .map(|chip| {
+                let text = ui.painter().layout_no_wrap(
+                    chip.text.to_owned(),
+                    bold.clone(),
+                    egui::Color32::WHITE,
+                );
+                let before = chip.swatch.map_or(0.0, |_| SWATCH + 6.0);
+                (before + text.size().x + 2.0 * CHIP_PADDING).min(width)
+            })
+            .collect();
+        ui.vertical(|ui| {
+            for line in chip_lines(&natural, width) {
+                let gaps = CHIP_GAP * (line.len() - 1) as f32;
+                let spare = width - gaps - natural[line.clone()].iter().sum::<f32>();
+                let each = (spare / line.len() as f32).max(0.0);
+                ui.horizontal(|ui| {
+                    for i in line {
+                        let size = egui::vec2(natural[i] + each, CHIP_HEIGHT);
+                        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+                        paint_chip(ui, rect, &response, &chips[i]);
+                        if response
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            clicked = Some(i);
+                        }
+                    }
+                });
+            }
+        });
+    });
+    (clicked, row.response)
+}
+
+/// The button that makes the photo: the one thing to press here, in blue.
+fn make_button(ui: &mut egui::Ui) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), 38.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let fill = if response.is_pointer_button_down_on() {
+        BLUE_PRESSED
+    } else if response.hovered() {
+        BLUE_HOVERED
+    } else {
+        BLUE
+    };
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        6.0,
+        fill,
+        egui::Stroke::new(1.0_f32, BLUE_EDGE),
+        egui::StrokeKind::Inside,
+    );
+    let white = egui::Color32::WHITE;
+    let icon = painter.layout_no_wrap(
+        ph::IDENTIFICATION_CARD.to_string(),
+        egui::FontId::proportional(19.0),
+        white,
+    );
+    let name = painter.layout_no_wrap(
+        MAKE_LABEL.to_string(),
+        crate::ui::theme::bold_font(ui.ctx(), 15.0),
+        white,
+    );
+    let left = rect.center().x - (icon.size().x + 8.0 + name.size().x) / 2.0;
+    let after_icon = left + icon.size().x + 8.0;
+    let middle = rect.center().y;
+    painter.galley(egui::pos2(left, middle - icon.size().y / 2.0), icon, white);
+    painter.galley(
+        egui::pos2(after_icon, middle - name.size().y / 2.0),
+        name,
+        white,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The Ảnh thẻ side's own controls, above the retouch groups. `settings` are
+/// the retouch sliders: a "Mẫu" chip loads a preset into them.
+pub(super) fn id_photo_section(
+    ui: &mut egui::Ui,
+    data: &UiData,
+    actions: &mut UiActions,
+    settings: &mut PortraitSettings,
+    presets: &[Preset],
+) {
+    let ctx = ui.ctx().clone();
+    let options_id = egui::Id::new(OPTIONS_ID);
+    let saved: IdPhotoOptions = ctx
+        .data_mut(|d| d.get_temp(options_id))
+        .unwrap_or_else(|| load_pref(PREFS_KEY).unwrap_or_default());
+    let mut options = saved;
+    // 05/11: the photo is always straightened by the eye line and framed the
+    // app's own width wider than the template; neither is offered any more,
+    // and a choice saved before gives way.
+    options.straighten = true;
+    options.widen = DEFAULT_WIDEN;
+    let busy = data.dialogs.id_photo_busy;
+    let made = data.dialogs.id_photo_made;
+    // A change that is over: a chip clicked, a slider let go.
+    let mut settled = false;
+
+    let backdrops = [Backdrop::White, Backdrop::Blue];
+    let mut chips: Vec<Chip> = backdrops
+        .iter()
+        .map(|backdrop| Chip {
+            text: backdrop.label(),
+            chosen: options.cut_out && options.backdrop == *backdrop,
+            swatch: Some(backdrop.rgb()),
+        })
+        .collect();
+    chips.push(Chip::new("Giữ nền gốc", !options.cut_out));
+    if let (Some(i), _) = chip_row(ui, "Nền", &chips) {
+        match backdrops.get(i) {
+            Some(backdrop) => (options.cut_out, options.backdrop) = (true, *backdrop),
+            None => options.cut_out = false,
+        }
+        settled = true;
+    }
+
+    let names: Vec<String> = presets.iter().map(|p| chip_name(&p.name)).collect();
+    let chips: Vec<Chip> = presets
+        .iter()
+        .zip(&names)
+        .map(|(preset, name)| Chip::new(name, preset.settings == *settings))
+        .collect();
+    let (clicked, row) = chip_row(ui, "Mẫu", &chips);
+    row.on_hover_text(
+        "Bộ thanh kéo chỉnh chân dung dùng cho ảnh này. Sửa, lưu, xóa mẫu ở ô Chân dung",
+    );
+    if let Some(preset) = clicked.and_then(|i| presets.get(i)) {
+        *settings = preset.settings;
+        save_pref(PRESET_KEY, &preset.name);
+    }
+
+    let mut chips: Vec<Chip> = PhotoKind::ALL
+        .iter()
+        .map(|size| Chip::new(size.label(), options.crop && options.size == *size))
+        .collect();
+    chips.push(Chip::new("Không cắt", !options.crop));
+    if let (Some(i), _) = chip_row(ui, "Cỡ", &chips) {
+        match PhotoKind::ALL.get(i) {
+            Some(size) => (options.crop, options.size) = (true, *size),
+            None => options.crop = false,
+        }
+        settled = true;
+    }
+    let can_run = options.crop || options.cut_out;
+    let run = if made {
+        // Shoulders a tight shot cut off, or clothes for the photo: online AI.
+        {
+            ui.add_space(2.0);
+            let dress = egui::Button::new(format!("{}  {DRESS_LABEL}", ph::SPARKLE));
+            if ui
+                .add_enabled(!busy, dress)
+                .on_hover_text(
+                    "Nhờ Gemini vẽ lại ảnh với áo mới, về thành một lớp mới để bạn tô mặt nạ \
+                     phần áo",
+                )
+                .clicked()
+            {
+                actions.chrome.errand = Some(ErrandIntent::OpenFor(ErrandJob::DressIdPhoto));
+            }
+        }
+        // The photo is there: what changes frames it again.
+        settled && can_run
+    } else {
+        ui.add_space(2.0);
+        ui.add_enabled_ui(can_run && !busy && data.doc.has_doc, |ui| {
+            make_button(ui)
+                .on_hover_text(
+                    "Cắt theo mắt và cằm, tách người lên nền đã chọn rồi chỉnh chân dung theo mẫu. Có vùng chọn thì chỉ lấy người trong vùng chọn",
+                )
+                .clicked()
+        })
+        .inner
+    };
+
+    let status = &data.dialogs.id_photo_status;
+    if busy || !status.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            if busy {
+                ui.spinner();
+            }
+            let colour = if data.dialogs.id_photo_error {
+                egui::Color32::from_rgb(220, 90, 80)
+            } else {
+                egui::Color32::from_gray(170)
+            };
+            ui.label(
+                egui::RichText::new(status.as_str())
+                    .size(11.0)
+                    .color(colour),
+            );
+        });
+    }
+
+    ctx.data_mut(|d| {
+        d.insert_temp(options_id, options);
+    });
+    if settled || run {
+        save_pref(PREFS_KEY, &options);
+    }
+    if run {
+        actions.dialogs.run_id_photo = Some(IdPhotoRequest {
+            options,
+            nudge: Default::default(),
+            settings: Some(making_from(&ctx, settings)),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chips_take_as_few_lines_as_hold_them_and_share_them_evenly() {
+        // One line while they fit, the gaps between them counted.
+        assert_eq!(chip_lines(&[50.0, 50.0, 50.0], 162.0), vec![0..3]);
+        assert_eq!(chip_lines(&[50.0, 50.0, 50.0], 161.0), vec![0..2, 2..3]);
+        // Five that need two lines go three and two, not four and one.
+        let lines = chip_lines(&[44.0, 54.0, 69.0, 76.0, 109.0], 276.0);
+        assert_eq!(lines, vec![0..3, 3..5]);
+        // One wider than the row has a line of its own.
+        assert_eq!(chip_lines(&[300.0, 40.0], 276.0), vec![0..1, 1..2]);
+        assert!(chip_lines(&[], 276.0).is_empty());
+    }
+
+    #[test]
+    fn a_presets_chip_drops_the_words_every_one_shares() {
+        assert_eq!(chip_name("Ảnh thẻ nữ"), "Nữ");
+        assert_eq!(chip_name("Ảnh thẻ nam"), "Nam");
+        assert_eq!(chip_name("Trẻ em"), "Trẻ em");
+        assert_eq!(chip_name(""), "");
+    }
+
+    /// One frame of the section alone, 300 px wide; returns what it asked.
+    fn frame(
+        ctx: &egui::Context,
+        data: &UiData,
+        settings: &mut PortraitSettings,
+        events: Vec<egui::Event>,
+    ) -> (egui::FullOutput, UiActions) {
+        let mut actions = UiActions::default();
+        let presets = crate::core::portrait::presets::built_in();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(320.0, 400.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let output = ctx.run_ui(input, |ui| {
+            ui.set_max_width(300.0);
+            id_photo_section(ui, data, &mut actions, settings, &presets);
+        });
+        (output, actions)
+    }
+
+    fn text_at(output: &egui::FullOutput, label: &str) -> egui::Pos2 {
+        output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text().trim() == label => {
+                    Some(text.pos + egui::vec2(text.galley.size().x - 4.0, 5.0))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no {label}"))
+    }
+
+    fn click(
+        ctx: &egui::Context,
+        data: &UiData,
+        settings: &mut PortraitSettings,
+        at: egui::Pos2,
+    ) -> UiActions {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(ctx, data, settings, vec![egui::Event::PointerMoved(at)]);
+        frame(ctx, data, settings, vec![button(true)]);
+        frame(ctx, data, settings, vec![button(false)]).1
+    }
+
+    #[test]
+    fn the_photo_is_asked_for_by_its_button_and_then_by_every_change() {
+        let ctx = egui::Context::default();
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new(OPTIONS_ID), IdPhotoOptions::default()));
+        let mut data = UiData::default();
+        data.doc.has_doc = true;
+        let mut settings = PortraitSettings::default();
+        frame(&ctx, &data, &mut settings, vec![]);
+        let (output, actions) = frame(&ctx, &data, &mut settings, vec![]);
+        assert!(actions.dialogs.run_id_photo.is_none());
+
+        // Before the photo: chips only choose, a preset loads its sliders.
+        let asked = click(&ctx, &data, &mut settings, text_at(&output, "Xanh"));
+        assert!(asked.dialogs.run_id_photo.is_none());
+        let asked = click(&ctx, &data, &mut settings, text_at(&output, "4×6"));
+        assert!(asked.dialogs.run_id_photo.is_none());
+        let asked = click(&ctx, &data, &mut settings, text_at(&output, "Nam"));
+        assert!(asked.dialogs.run_id_photo.is_none());
+        let presets = crate::core::portrait::presets::built_in();
+        let male = presets.iter().find(|p| p.name == "Ảnh thẻ nam").unwrap();
+        assert_eq!(settings, male.settings);
+
+        // The button asks for all of it.
+        let asked = click(&ctx, &data, &mut settings, text_at(&output, MAKE_LABEL));
+        let request = asked.dialogs.run_id_photo.expect("the photo");
+        assert_eq!(
+            (
+                request.options.cut_out,
+                request.options.backdrop,
+                request.options.size,
+                request.nudge,
+                request.settings,
+            ),
+            (
+                true,
+                Backdrop::Blue,
+                PhotoKind::Id4x6,
+                crate::core::id_photo::Nudge::default(),
+                Some(male.settings),
+            )
+        );
+
+        // Once it is made the button goes, and a chip asks at once.
+        data.dialogs.id_photo_made = true;
+        frame(&ctx, &data, &mut settings, vec![]);
+        let (output, actions) = frame(&ctx, &data, &mut settings, vec![]);
+        assert!(actions.dialogs.run_id_photo.is_none());
+        let asked = click(&ctx, &data, &mut settings, text_at(&output, "2×3"));
+        let request = asked.dialogs.run_id_photo.expect("the photo again");
+        assert_eq!(request.options.size, PhotoKind::Id2x3);
+
+        // A tight shot's missing shoulders: "Nhờ AI làm", its job chosen.
+        {
+            let dress = format!("{}  {DRESS_LABEL}", ph::SPARKLE);
+            let asked = click(&ctx, &data, &mut settings, text_at(&output, &dress));
+            assert_eq!(
+                asked.chrome.errand,
+                Some(ErrandIntent::OpenFor(ErrandJob::DressIdPhoto))
+            );
+        }
+    }
+}

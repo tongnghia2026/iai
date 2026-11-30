@@ -8,12 +8,11 @@ over them, and it is under the LGPL too (`LGPL-2.1-or-later`; the text is in
 
 iAi has it one of two ways:
 
-- **Linked in.** A build of this repository (`cargo build --release`) links the
-  crate into `iai.exe`. That build is free software as a whole.
-- **As a file of its own.** The builds published on the Releases page hold a
-  part that is not open (the Pro pack). They do not link this library in: they
-  load it at run time from `iai_raw.dll`, which lies beside `iai.exe`. That
-  file is yours to replace.
+- **As a file of its own**, as built by default and as published on the Releases
+  page. The library is not linked in: the app loads it at run time from
+  `iai_raw.dll`, which lies beside `iai.exe`. That file is yours to replace.
+- **Linked in.** A build with `--no-default-features` links the crate into
+  `iai.exe`.
 
 ## Putting your own build in place of `iai_raw.dll`
 

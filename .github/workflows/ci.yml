@@ -44,7 +44,7 @@ jobs:
         run: cargo build --locked
       # The unit tests are the suite kept green day to day.
       # Every crate of the workspace, as shipped (the app's features turn on
-      # those of the crates: the Pro part, the RAW DLL).
+      # those of the crates: the RAW DLL).
       - name: Test (every crate, as shipped; includes WGSL validation)
         run: cargo test --locked --workspace --lib
       - name: Test (the workspace checks)

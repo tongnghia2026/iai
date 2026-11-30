@@ -1,5 +1,5 @@
-//! The commands of the free core. Each module is one area; `register_core`
-//! puts them all in a registry. Pro commands are registered by the app.
+//! The commands of the core. Each module is one area; `register_core`
+//! puts them all in a registry. iai-pro's are registered by the app.
 
 pub mod adjust;
 pub mod ai;
@@ -26,7 +26,7 @@ pub mod vector;
 
 use crate::Registry;
 
-/// Every command of the free core.
+/// Every command of the core.
 pub fn register_core(r: &mut Registry) {
     r.register(doc::ListDocs);
     r.register(doc::Inspect);
@@ -124,7 +124,7 @@ pub fn register_core(r: &mut Registry) {
     r.register(analyze::AnalyzeRegion);
 }
 
-/// A registry of the free core's commands.
+/// A registry of the core's commands.
 pub fn core_registry() -> Registry {
     let mut r = Registry::new();
     register_core(&mut r);

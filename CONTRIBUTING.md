@@ -55,7 +55,7 @@ By signing off you confirm the DCO **and** your acceptance of [CLA.md](CLA.md).
 
 - Rust code must pass `cargo fmt --check` (CI enforces this). Run `cargo fmt`
   before pushing.
-- Keep the build green: `cargo test --lib` should pass.
+- Keep the build green: `cargo test --workspace --lib` and `cargo xtask lints` should pass.
 - Comments in code are English and minimal. Do not change existing
   Vietnamese user-interface strings.
 - Follow the conventions of the surrounding code (naming, module layout, and

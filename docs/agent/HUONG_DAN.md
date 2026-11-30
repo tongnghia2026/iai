@@ -10,7 +10,7 @@ không có Antigravity cũng dùng được:
 3. Chọn việc:
    - **Làm sạch ảnh chụp giấy tờ**: mọi ảnh trong thư mục thành bản trắng, chữ rõ (kiểu Xám hoặc
      Đen trắng);
-   - **Ảnh thẻ cho nhiều người** (Gói Pro): mỗi ảnh là một người, chọn cỡ, nền, giấy và số tấm
+   - **Ảnh thẻ cho nhiều người**: mỗi ảnh là một người, chọn cỡ, nền, giấy và số tấm
      mỗi người; tờ in mở thành tab mới, PDF lưu sẵn;
    - các **kỹ năng đã lưu** làm việc trên một thư mục (AI làm xong việc nào thì iAi tự lưu).
 4. Bấm **Làm**. Trong lúc chờ vẫn làm việc khác được; muốn thôi thì bấm **Dừng**. Kết quả nằm
@@ -82,7 +82,6 @@ làm ảnh thẻ, xếp ảnh in, xuất PDF… Bạn chỉ cần nói việc b�
 - AI **không được in** và **không được ra mạng**; muốn in thì bạn tự bấm In.
 - Khi bạn đang làm dở một thao tác (đang biến đổi, đang gõ chữ, đang mở hộp chỉnh màu
   có xem trước, đang ở Develop), AI phải chờ bạn làm xong mới sửa ảnh được.
-- Làm ảnh thẻ và xếp ảnh in là phần của gói Pro: máy phải đã mở khóa Pro hoặc đang dùng thử.
 - Không muốn mở iAi: xóa chữ `"--bridge",` trong đoạn cấu hình; khi đó AI tự làm việc
   riêng, kết quả ghi ra thư mục đã cho.
 

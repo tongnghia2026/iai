@@ -9,8 +9,7 @@
 //! file is taken only when its SHA-256 is that of a model whose licence lets
 //! it be handed out, so nothing else in the folder (a model of the user's
 //! own, a stray copy) can end up in a pack. One pack, «Gói model iAi», of
-//! every such model (03/11: one folder, on the author's Drive, for the Pro
-//! pack's customers): one zip, cut into several (each whole on its own)
+//! every such model (03/11: one folder, on the author's Drive): one zip, cut into several (each whole on its own)
 //! only past `ZIP_LIMIT`, holding the
 //! models under their subfolders, `licenses/` with the licence of each, a
 //! `README.txt` for the user and `SHA256SUMS.txt`. Files are stored, not

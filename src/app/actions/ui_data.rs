@@ -605,7 +605,6 @@ impl App {
             dialogs,
             chrome: self.chrome_view_model(),
             channels: self.channels_view_model(),
-            #[cfg(feature = "pro")]
             ai: self.ai_view_model(),
             welcome: crate::ui::WelcomeViewModel {
                 recent: welcome_recent,
@@ -734,20 +733,15 @@ impl App {
                     .map(|layer| layer_ui_type(&layer.layer_type).to_string())
                     .collect(),
             );
-            // Without the Pro part a retouch layer is a layer like any other.
-            self.shell.ui_data_cache.layer_is_portrait = std::sync::Arc::new(
-                layers
-                    .iter()
-                    .map(|l| cfg!(feature = "pro") && l.portrait.is_some())
-                    .collect(),
-            );
+            self.shell.ui_data_cache.layer_is_portrait =
+                std::sync::Arc::new(layers.iter().map(|l| l.portrait.is_some()).collect());
             // Likewise a card of an ID card sheet.
             self.shell.ui_data_cache.layer_card = std::sync::Arc::new(
                 layers
                     .iter()
                     .map(|l| match &l.cut {
-                        Some(c) if cfg!(feature = "pro") && c.kind == "id-photo" => 3,
-                        Some(c) if cfg!(feature = "pro") => 1 + u8::from(c.doubtful),
+                        Some(c) if c.kind == "id-photo" => 3,
+                        Some(c) => 1 + u8::from(c.doubtful),
                         _ => 0,
                     })
                     .collect(),
@@ -1098,10 +1092,7 @@ impl App {
             layer_types: self.shell.ui_data_cache.layer_types.clone(),
             layer_is_portrait: self.shell.ui_data_cache.layer_is_portrait.clone(),
             layer_card: self.shell.ui_data_cache.layer_card.clone(),
-            #[cfg(feature = "pro")]
             photo_fix_tab: self.photo_fix_in_front(),
-            #[cfg(not(feature = "pro"))]
-            photo_fix_tab: false,
             // Read every frame: a card dragged with Move takes its frame along.
             doubtful_cards: std::sync::Arc::new(
                 self.docs
@@ -1110,11 +1101,7 @@ impl App {
                     .layer_stack
                     .layers
                     .iter()
-                    .filter(|l| {
-                        cfg!(feature = "pro")
-                            && l.visible
-                            && l.cut.as_ref().is_some_and(|c| c.doubtful)
-                    })
+                    .filter(|l| l.visible && l.cut.as_ref().is_some_and(|c| c.doubtful))
                     .map(|l| {
                         [
                             l.offset.0 as f32,
@@ -1803,7 +1790,7 @@ impl App {
     }
 
     /// Modal dialogs: which is open, plus their scratch inputs.
-    /// What the "AI offline" tab shows is filled in by the Pro part
+    /// What the "AI offline" tab shows is filled in apart
     /// (`fill_retouch_view`).
     fn dialog_view_model(&self) -> DialogViewModel {
         DialogViewModel {
@@ -1830,7 +1817,6 @@ impl App {
             portrait_detail: None,
             portrait_neck: None,
             portrait_clothes: None,
-            #[cfg(feature = "pro")]
             portrait_brush: None,
             portrait_brush_undo: false,
             portrait_brush_redo: false,
@@ -2091,14 +2077,9 @@ impl App {
             models_busy: self.shell.models.job.is_some(),
             news: crate::author_news::current(),
             mail: self.mail_view(),
-            #[cfg(feature = "pro")]
             agent: self.agent_view(),
-            #[cfg(feature = "pro")]
             errand: self.errand_view(),
-            #[cfg(feature = "pro")]
             quick: self.quick_view(),
-            #[cfg(feature = "pro")]
-            pro: self.pro_view(),
         }
     }
 

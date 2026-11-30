@@ -40,7 +40,7 @@ ids `doc.list` / `doc.inspect` give; leave `doc` out for the document shown. Fil
 read relative to the folders this session was granted (absolute paths must lie inside them); \
 `iai_file_list` shows what a folder holds, `iai_file_contact_sheet` its photos numbered in one \
 picture (to sort a customer's photos at a glance). Cards shot at a slant: \
-`image.perspective_crop` lays one flat, `print.card_sheet` (Pro) lays ID cards out on A4. \
+`image.perspective_crop` lays one flat, `print.card_sheet` lays ID cards out on A4. \
 Tone and colour: `image.auto_levels`, `image.adjust`, `image.filter`, `image.scan_cleanup`; \
 pictures onto a page: `layer.place`; a layer scaled, turned or moved: `layer.transform`. \
 Long commands (AI models, files) answer when done, or with a job id to poll with \

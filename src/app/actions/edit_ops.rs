@@ -271,7 +271,6 @@ impl App {
     pub fn commit_active_perspective_crop(&mut self) -> bool {
         // On the photo of a card being fixed, the frame cuts the card again
         // into its sheet instead.
-        #[cfg(feature = "pro")]
         if self.card_edit_commit() {
             return true;
         }

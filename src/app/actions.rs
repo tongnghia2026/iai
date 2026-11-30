@@ -2,16 +2,9 @@ use super::state::App;
 use crate::ui::UiActions;
 use winit::event_loop::ActiveEventLoop;
 
-#[cfg(feature = "pro")]
-pub(crate) use pro::ProDoor;
-
 mod adjustments;
 mod ai;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod ai_studio;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 mod ai_window;
 mod author_mail;
 mod channels;
@@ -19,18 +12,12 @@ mod clipboard;
 mod develop;
 mod edit_ops;
 mod filters;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
 pub(in crate::app) mod impose;
 mod print;
-#[cfg(feature = "pro")]
-#[rustfmt::skip]
-mod pro;
 mod refine;
 mod ui_chrome;
 mod ui_color_print;
 mod ui_data;
-#[cfg(feature = "pro")]
 pub(in crate::app) use ui_data::premultiply_for_linear_target;
 mod ui_dialogs;
 mod ui_document;
@@ -182,11 +169,9 @@ impl App {
             {
                 continue;
             }
-            #[cfg(feature = "pro")]
             if self.forms_step(&call) {
                 continue;
             }
-            #[cfg(feature = "pro")]
             if self.card_window_step(&call) {
                 continue;
             }
@@ -195,13 +180,9 @@ impl App {
             } else {
                 call
             };
-            #[cfg(feature = "pro")]
             let command = call.command.clone();
             let reply = self.execute_command(call);
-            #[cfg(feature = "pro")]
             self.card_window_after(&command, &reply.ok());
-            #[cfg(not(feature = "pro"))]
-            let _ = reply;
         }
     }
 
@@ -298,7 +279,6 @@ impl App {
         self.handle_dialog_actions(&mut actions, event_loop);
         self.handle_tool_options_actions(&mut actions, event_loop);
 
-        self.handle_pro_actions(&mut actions);
         self.handle_update_actions(&mut actions);
         self.handle_author_mail_actions(&mut actions);
         if actions.doc.exit && self.request_app_exit() {

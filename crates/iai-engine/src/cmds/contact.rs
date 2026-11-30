@@ -129,12 +129,14 @@ fn thumbnail(path: &Path, edge: u32) -> Option<(image::RgbaImage, u32, u32)> {
         .into_decoder()
         .ok()?;
     let orientation = decoder.orientation().ok();
+    let icc = decoder.icc_profile().ok().flatten();
     let mut photo = image::DynamicImage::from_decoder(decoder).ok()?;
     if let Some(o) = orientation {
         photo.apply_orientation(o);
     }
     let (w, h) = (photo.width(), photo.height());
-    Some((photo.thumbnail(edge, edge).to_rgba8(), w, h))
+    let small = iai_formats::to_srgb(&photo.thumbnail(edge, edge), icc.as_deref()).ok()?;
+    Some((small, w, h))
 }
 
 /// The digits 0 to 9, five pixels wide and seven high, a row per byte.

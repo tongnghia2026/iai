@@ -331,7 +331,6 @@ impl App {
     /// photo placed inside a PowerClip frame (not only for vector layers).
     pub(crate) fn has_right_click_object(&self) -> bool {
         // An ID photo print being worked on: "Xong — thay vào tờ in".
-        #[cfg(feature = "pro")]
         if self.photo_fix_in_front() {
             return true;
         }
@@ -346,7 +345,7 @@ impl App {
                     || l.clip_parent_id.is_some()
                     || stack.layers.iter().any(|c| c.clip_parent_id == Some(l.id))
                     // A card of an ID card sheet: fixed from its menu.
-                    || (cfg!(feature = "pro") && l.cut.is_some()))
+                    || l.cut.is_some())
         })
     }
 
@@ -1175,7 +1174,6 @@ impl ApplicationHandler for App {
             WindowEvent::DroppedFile(path) => {
                 // An ID card photo dropped on a person's box of «Điền giấy
                 // tờ theo mẫu» is theirs, not a document to open.
-                #[cfg(feature = "pro")]
                 if self.forms_take_drop(&path) {
                     return;
                 }

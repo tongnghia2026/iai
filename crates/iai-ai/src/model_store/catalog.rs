@@ -72,11 +72,6 @@ impl Feature {
             Feature::Upscale => "Làm nét, phóng to",
         }
     }
-
-    /// Only the Pro build has the feature.
-    pub const fn pro(self) -> bool {
-        !matches!(self, Feature::RemoveObject | Feature::SelectSubject)
-    }
 }
 
 /// A kind of model: the inputs and outputs a file must have for the code of
@@ -212,7 +207,7 @@ impl Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Pack {
     /// The one pack of every model the author hands out (03/11: one folder,
-    /// on the author's Drive, for the Pro pack's customers).
+    /// on the author's Drive).
     Basic,
     /// In no pack: its licence does not let the author hand it out.
     None,
@@ -268,8 +263,6 @@ pub struct KnownModel {
     /// fetch it either: it shows where to get it.
     pub redistributable: bool,
     pub pack: Pack,
-    /// Only the Pro build runs it.
-    pub pro: bool,
     pub companions: &'static [Companion],
 }
 
@@ -317,7 +310,6 @@ const LAMA: KnownModel = KnownModel {
     license_file: "Apache-2.0.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: false,
     companions: &[],
 };
 
@@ -339,7 +331,6 @@ const BIREFNET_TINY: KnownModel = KnownModel {
     license_file: "BiRefNet-MIT.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: false,
     companions: &[],
 };
 
@@ -359,7 +350,6 @@ const PP_OCR_V4_REC: KnownModel = KnownModel {
     license_file: "Apache-2.0.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -380,7 +370,6 @@ const YUNET: KnownModel = KnownModel {
     license_file: "YuNet-MIT.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -401,7 +390,6 @@ const FACE_MESH: KnownModel = KnownModel {
     license_file: "Apache-2.0.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -423,7 +411,6 @@ const POSE: KnownModel = KnownModel {
     license_file: "Apache-2.0.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -444,7 +431,6 @@ const SAPIENS2_SEG: KnownModel = KnownModel {
     license_file: "Sapiens2-LICENSE.md",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[Companion {
         file: "sapiens2_seg_0.4b_512x384.onnx.data",
         size: 1626537984,
@@ -471,7 +457,6 @@ const GFPGAN: KnownModel = KnownModel {
     license_file: "Apache-2.0.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -491,7 +476,6 @@ const REALESRGAN_GENERAL: KnownModel = KnownModel {
     license_file: "Real-ESRGAN-BSD-3-Clause.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -510,7 +494,6 @@ const REALESRGAN_X2: KnownModel = KnownModel {
     license_file: "Real-ESRGAN-BSD-3-Clause.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -529,7 +512,6 @@ const REALESRGAN_X4: KnownModel = KnownModel {
     license_file: "Real-ESRGAN-BSD-3-Clause.txt",
     redistributable: true,
     pack: Pack::Basic,
-    pro: true,
     companions: &[],
 };
 
@@ -594,7 +576,6 @@ mod tests {
             // in no pack.
             assert_eq!(m.redistributable, m.pack != Pack::None, "{}", m.id);
             assert_eq!(m.redistributable, !m.license_file.is_empty(), "{}", m.id);
-            assert_eq!(m.pro, m.feature.pro(), "{}", m.id);
         }
     }
 

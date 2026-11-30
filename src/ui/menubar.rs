@@ -146,7 +146,6 @@ pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
                     // The "AI" window is a direct action, not a drop-down
                     // menu: one click opens it, on the tab it showed last. It
                     // sits slightly separated at the outer end of the menu row.
-                    #[cfg(feature = "pro")]
                     {
                         ui.add_space(10.0);
                         let open = data.ai.tab.is_some();
@@ -155,7 +154,7 @@ pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
                                 data.doc.has_doc,
                                 egui::Button::new(super::ai_window::TITLE).selected(open),
                             )
-                            .on_hover_text("AI online, AI offline (Gói Pro)")
+                            .on_hover_text("AI online, AI offline")
                             .clicked()
                             && !open
                         {
@@ -163,10 +162,9 @@ pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
                         }
                     }
 
-                    // "Việc nhanh" (Pro): one window, a job iAi does by
+                    // "Việc nhanh": one window, a job iAi does by
                     // itself on one side, one for Gemini in Antigravity on
                     // the other; while either runs, the button says so.
-                    #[cfg(feature = "pro")]
                     {
                         ui.add_space(6.0);
                         let (quick, errand) = (&data.chrome.quick, &data.chrome.errand);
@@ -1526,8 +1524,7 @@ fn object_menu(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
         actions.run("vector.break_apart", serde_json::json!({}));
         ui.close();
     }
-    #[cfg(feature = "pro")]
-    ui.menu_button("Hiệu ứng thiết kế (Pro)", |ui| {
+    ui.menu_button("Hiệu ứng thiết kế", |ui| {
         for e in super::pro_effects::Effect::ALL {
             if ui.button(e.label()).clicked() {
                 super::pro_effects::open(ui.ctx(), e);
@@ -2070,8 +2067,6 @@ fn help_menu(
         ui.close();
     }
     ui.separator();
-    // The AI gateway is the Pro pack's: the free build has no entry.
-    #[cfg(feature = "pro")]
     {
         let agent = if data.chrome.agent.on {
             format!("{} (đang bật)…", super::dialogs::AGENT_TITLE)
@@ -2095,23 +2090,6 @@ fn help_menu(
     if ui.button(super::dialogs::SPONSORS_TITLE).clicked() {
         actions.chrome.open_support = Some(crate::ui::SupportDialog::Sponsors);
         ui.close();
-    }
-    #[cfg(feature = "pro")]
-    {
-        let pro = super::dialogs::pro_menu_label(data.chrome.pro.status);
-        if ui.button(pro).clicked() {
-            actions.chrome.open_support = Some(crate::ui::SupportDialog::Pro);
-            ui.close();
-        }
-        // The author's own machine: it holds the key that signs Pro keys.
-        if data.chrome.pro.can_issue
-            && ui
-                .button(format!("{}…", super::dialogs::ISSUE_TITLE))
-                .clicked()
-        {
-            actions.chrome.open_support = Some(crate::ui::SupportDialog::ProIssue);
-            ui.close();
-        }
     }
     ui.separator();
     // AGPL asks that users can reach the program's source; expose
@@ -2380,10 +2358,9 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "pro")]
     #[test]
-    fn the_ai_button_opens_the_window_at_once_and_the_pro_pack_is_under_help() {
-        use crate::ui::{AiTab, SupportDialog};
+    fn the_ai_button_opens_the_window_at_once_and_nothing_is_sold_under_help() {
+        use crate::ui::AiTab;
         let mut data = UiData::default();
         data.doc.has_doc = true;
         // One click, no menu in between: the window, on the tab shown last
@@ -2415,14 +2392,14 @@ mod tests {
                 .is_none()
         );
 
-        // The Pro pack is bought from the Help menu, photo or no photo.
-        let pro = crate::ui::dialogs::pro_menu_label(data.chrome.pro.status);
+        // Nothing is sold: the Help menu has no pack to buy.
         let bar = Bar::new(&data);
         bar.click("Help");
-        assert!(bar.labels().contains(&pro));
-        assert_eq!(
-            bar.click(&pro).chrome.open_support,
-            Some(SupportDialog::Pro)
+        let help = bar.labels();
+        assert!(help.iter().any(|label| label == "Ủng hộ tác giả"));
+        assert!(
+            !help.iter().any(|label| label.contains("Gói Pro")),
+            "{help:?}"
         );
         // The retouch is no entry of the Image menu any more.
         data.doc.has_doc = true;
@@ -2499,60 +2476,10 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "pro")]
-    #[test]
-    fn only_the_machine_with_the_authors_key_has_the_key_desk_under_help() {
-        use crate::ui::SupportDialog;
-        let entry = format!("{}…", crate::ui::dialogs::ISSUE_TITLE);
-        let mut data = UiData::default();
-        let bar = Bar::new(&data);
-        bar.click("Help");
-        assert!(!bar.labels().contains(&entry));
-
-        data.chrome.pro.can_issue = true;
-        let bar = Bar::new(&data);
-        bar.click("Help");
-        let help = bar.labels();
-        assert!(help.contains(&entry), "{help:?}");
-        assert_eq!(
-            bar.click(&entry).chrome.open_support,
-            Some(SupportDialog::ProIssue)
-        );
-    }
-
-    #[cfg(not(feature = "pro"))]
-    #[test]
-    fn a_build_without_the_pro_part_shows_no_way_into_it() {
-        let mut data = UiData::default();
-        data.doc.has_doc = true;
-        let bar = Bar::new(&data);
-        let row = bar.labels();
-        assert!(row.iter().any(|label| label == "Help"), "{row:?}");
-        assert!(!row.iter().any(|label| label == "Ảnh thẻ Pro"), "{row:?}");
-        // "Việc nhanh", by hand and by AI, is the Pro pack's: no button.
-        assert!(
-            !row.iter().any(|label| label.contains("Việc nhanh")),
-            "{row:?}"
-        );
-        assert!(!row.iter().any(|label| label.contains("Nhờ AI")), "{row:?}");
-        bar.click("Help");
-        let help = bar.labels();
-        assert!(
-            help.iter().any(|label| label == "Ủng hộ tác giả"),
-            "{help:?}"
-        );
-        assert!(!help.iter().any(|label| label.contains("Pro")), "{help:?}");
-        assert!(
-            !help.iter().any(|label| label.contains("Cho AI điều khiển")),
-            "{help:?}"
-        );
-    }
-
     /// The AI gateway's ways in: "Nhờ AI làm" beside "Việc nhanh", and
     /// Help ▸ "Cho AI điều khiển iAi…", which opens its dialog.
-    #[cfg(feature = "pro")]
     #[test]
-    fn the_pro_build_shows_the_ways_into_the_ai_gateway() {
+    fn the_menu_shows_the_ways_into_the_ai_gateway() {
         use crate::ui::SupportDialog;
         let mut data = UiData::default();
         data.doc.has_doc = true;

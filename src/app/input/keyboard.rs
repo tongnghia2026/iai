@@ -815,7 +815,6 @@ impl App {
                     self.edit.tools.active_id(),
                     ToolId::Crop | ToolId::PerspectiveCrop
                 ) {
-                    #[cfg(feature = "pro")]
                     if self.card_edit_cancel() {
                         return;
                     }

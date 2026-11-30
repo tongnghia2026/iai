@@ -110,10 +110,9 @@ impl App {
                 self.shell.ui.show_update_dialog = false;
                 crate::update::dismiss();
                 // A message starts clean of the last one's outcome.
-                if matches!(kind, SupportDialog::Mail(_) | SupportDialog::Pro) {
+                if matches!(kind, SupportDialog::Mail(_)) {
                     crate::author_mail::reset();
                 }
-                self.forget_pro_outcome(kind);
                 if kind == SupportDialog::Models {
                     self.models_window_shown();
                 }
@@ -123,9 +122,8 @@ impl App {
         if std::mem::take(&mut actions.chrome.close_support) {
             self.shell.ui.support_dialog = None;
         }
-        // The Pro pack's AI gateway: the window's link for agents, and
+        // The AI gateway: the window's link for agents, and
         // "Nhờ AI làm".
-        #[cfg(feature = "pro")]
         {
             if let Some(on) = actions.chrome.agent_control.take() {
                 self.set_agent_control(on);

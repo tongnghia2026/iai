@@ -154,7 +154,6 @@ impl App {
             }
         }
 
-        #[cfg(feature = "pro")]
         {
             self.poll_agent_link();
             self.poll_errands();

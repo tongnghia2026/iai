@@ -142,13 +142,9 @@ impl Entry {
         Slot::from_id(&self.id).is_some()
     }
 
-    /// The sources this build fetches from. The author's own Drive is for
-    /// the Pro pack's customers only (03/11): a free build fetches from the
-    /// model's makers, never from it.
+    /// The sources the app fetches from.
     pub fn usable_sources(&self) -> impl Iterator<Item = &Source> {
-        self.sources
-            .iter()
-            .filter(|s| s.usable() && (cfg!(feature = "pro") || s.from != "drive"))
+        self.sources.iter().filter(|s| s.usable())
     }
 
     /// Whether the app fetches it, and if not, why not (for people).

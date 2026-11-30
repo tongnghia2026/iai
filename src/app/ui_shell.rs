@@ -30,13 +30,6 @@ pub struct UiShell {
     /// This is the first start of a build that replaced another: what is new
     /// in it is still to be said (see `note_build_started`).
     pub(in crate::app) updated_notice: bool,
-    /// Pro on this machine: its key, its trial (see `crate::pro`).
-    #[cfg(feature = "pro")]
-    pub(in crate::app) pro: crate::pro::Pro,
-    /// The Pro feature asked for while Pro was shut: gone through once the
-    /// "Bản Pro" dialog has opened it.
-    #[cfg(feature = "pro")]
-    pub(in crate::app) pro_door: Option<crate::app::actions::ProDoor>,
     pub(in crate::app) toolbar_w: f32,
     pub(in crate::app) panel_r_w: f32,
     pub(in crate::app) canvas_unit: crate::core::units::Unit,
@@ -91,50 +84,37 @@ pub struct UiShell {
     /// Live-preview session for the "Làm sạch bản scan" dialog.
     pub(in crate::app) scan_preview: Option<ScanPreviewSession>,
     /// Session of the "Auto retouch" dialog (analysis + live preview).
-    #[cfg(feature = "pro")]
     pub(in crate::app) portrait: Option<crate::app::portrait_ops::PortraitSession>,
     /// A card of an ID card sheet being fixed in its photo's tab.
-    #[cfg(feature = "pro")]
     pub(in crate::app) card_edit: Option<crate::app::card_edit::CardEdit>,
     /// Why the retouch asked for in the dialog could not start, for the
     /// dialog to show.
-    #[cfg(feature = "pro")]
     pub(in crate::app) portrait_error: Option<String>,
     /// The last portrait analysis, kept so reopening the same photo does not
     /// run the models again.
-    #[cfg(feature = "pro")]
     pub(in crate::app) portrait_cache: crate::app::portrait_ops::PortraitCache,
     /// The "Làm ảnh thẻ" job (and its wait for the background model).
-    #[cfg(feature = "pro")]
     pub(in crate::app) id_photo: crate::app::id_photo_ops::IdPhotoSession,
     /// The folder of photos chosen in "Xếp ảnh in".
-    #[cfg(feature = "pro")]
     pub(in crate::app) print_folder: Option<crate::app::actions::impose::PrintFolder>,
     /// AI agents on this machine may run commands in the window (Help ▸
     /// "Cho AI điều khiển iAi"); off when `None`.
-    #[cfg(feature = "pro")]
     pub(in crate::app) agent_link: Option<crate::app::agent_link::AgentLink>,
     /// Why turning it on failed, for the dialog to show.
-    #[cfg(feature = "pro")]
     pub(in crate::app) agent_link_error: Option<String>,
     /// The skill library as the agent dialog shows it, and when it was read.
-    #[cfg(feature = "pro")]
     pub(in crate::app) agent_skills: crate::app::jobs::ReadAgain<Vec<crate::ui::SkillRow>>,
     /// "Nhờ AI làm": errands for Gemini in Antigravity.
-    #[cfg(feature = "pro")]
     pub(in crate::app) errands: crate::app::errands::Errands,
     /// The folder of the customer's photos chosen, for both sides of
-    /// "Việc nhanh" (Pro).
-    #[cfg(feature = "pro")]
+    /// "Việc nhanh".
     pub(in crate::app) photo_folder: Option<std::path::PathBuf>,
     /// The "Model AI" window: its rows, and the fetch or install under way.
     pub(in crate::app) models: crate::app::models_ops::ModelsWindow,
     /// "Việc nhanh": jobs iAi does on a folder by itself.
-    #[cfg(feature = "pro")]
     pub(in crate::app) quick: crate::app::quick_tasks::QuickTasks,
     /// «Điền giấy tờ theo mẫu» in "Nhờ AI làm": its templates, the one
     /// picked, each person's ID card photos.
-    #[cfg(feature = "pro")]
     pub(in crate::app) forms: crate::app::forms_errand::FormsErrand,
     /// Sizes saved by the user, the Crop tool's and the New Canvas dialog's.
     pub(in crate::app) crop_presets: std::sync::Arc<Vec<crate::core::presets::SizePreset>>,

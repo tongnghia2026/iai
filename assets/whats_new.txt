@@ -2,6 +2,13 @@
 # mới nhất ở trên; dòng đầu là ngày, mỗi dòng sau là một điểm mới. App hiện khối
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
+01/12/2026
+- iAi nay miễn phí hoàn toàn: ảnh thẻ, chỉnh chân dung, xếp ảnh in, xếp căn cước, điền giấy tờ, «Việc nhanh», «Nhờ AI làm», hiệu ứng thiết kế… ai cũng dùng được ngay, không cần mã, không hết hạn dùng thử.
+- Nút «Ảnh thẻ Pro» nay tên là «Ảnh thẻ». Menu Help không còn mục «Gói Pro». Máy đã nhập mã trước đây vẫn dùng bình thường, không phải làm gì. Cảm ơn bạn đã ủng hộ.
+- Toàn bộ mã nguồn của iAi nay công khai. Thích iAi thì bạn giúp bằng cách giới thiệu cho bạn bè, hoặc Help > «Ủng hộ tác giả».
+- Máy Mac: file tải về iAi-mac.dmg nay có đủ mọi tính năng.
+- Ảnh nhỏ ở màn hình chào và trong thư viện hiện đúng màu, đúng độ sáng như khi mở ảnh (trước đây nhiều ảnh gửi qua Zalo bị tối hẳn).
+
 28/11/2026
 - Filter > Warp… nay tên là Filter > Liquify… (cái bóp dáng bằng cọ, như tên các app chỉnh ảnh khác vẫn gọi); phím tắt giữ nguyên. Warp lưới trong Ctrl+T vẫn tên Warp.
 - Làm mịn da không cần AI: Filter > Skin Smoothing…, ba thanh kéo mức mịn, bán kính và giữ vân da; mắt, môi, tóc vẫn sắc. Ảnh có tường hay đồ gỗ màu giống da thì khoanh vùng chọn trước.
