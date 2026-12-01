@@ -28,15 +28,20 @@ command that the menus, scripts and AI agents all call the same way. iAi can
 run as an **MCP server** (`iai.exe mcp`) so an AI assistant can open, edit and
 save documents through it, or run a script of commands headless (`iai.exe run`).
 
+The whole program is free and open source: ID photos, portrait retouch, print
+sheets, ID cards, forms and design effects included. No key, no trial, no
+watermark, no ads. It is written by one person who uses it every day, and
+[help is welcome](#contributing).
+
 ## Features
 
 - **Layers** — raster and vector layers, non-destructive adjustment layers, masks, blend modes, opacity, groups
-- **Painting** — brush, pencil, eraser, gradient, shapes, text; pressure-aware dab engine
+- **Painting** — brush, pencil, eraser, gradient, shapes, text; pressure-aware dab engine; brush **Dynamics** (Scatter, Size Jitter, Flow Jitter and a neon-like Glow)
 - **Vector** — pen/Bézier paths, freehand line, primitive shapes, node editing with Corel-style Node / Move option bars, boolean shaping (union / intersect / difference, combine / break apart), outline & stroke, contour / offset path, a vector brush, **PowerClip** (clip content into a frame), **connector** lines, a gradient editor (linear / radial, colour stops on the canvas), text on a path and text converted to editable curves — all rendered on the GPU (Lyon tessellation + MSAA) alongside the raster content, and drawn sharp at any zoom
 - **Design effects** — glow and shadow, blend, extrude, fade, envelope, grid / scatter / repeat around a centre, knife, rounded corners, distribute and align, and tables (merge cells, fill from Excel / CSV)
 - **Text** — Type layers with system fonts, text that fits a frame, free transform
 - **Selection** — marquee, ellipse, lasso, polygonal lasso, wand, smart select, and a refine-selection edge brush
-- **Retouch** — clone, repair brush, patch, smudge, dodge & burn, smart fill (content-aware) & warp
+- **Retouch** — clone, repair brush, patch, smudge, dodge & burn, smart fill (content-aware or the LaMa model), **Liquify**, warp on a 3×3 grid in Free Transform, **Skin Smoothing** without AI, and light filters (Lens Flare, Lighting Effects, Outer Glow, Inner Glow)
 - **Adjustments** — levels, curves, hue/saturation, colour balance, exposure, black & white, photo filter, gradient map, channel mixer, and more
 - **Develop** — a raw/raster develop panel: exposure, contrast, highlights/shadows/whites/blacks, tone curve, HSL colour mixer, detail & effects
 - **Colour management** — ICC profiles, soft-proofing, display CMS, CMYK separations, print
@@ -45,9 +50,12 @@ save documents through it, or run a script of commands headless (`iai.exe run`).
 - **16-bit** editing — RAW / 16-bit PNG / TIFF decode to a 16-bit master that survives Develop, global adjustments, the common raster edits (paint, fill, crop, flip, rotate, resize, merge, filters) and a `.iai` save/reopen round-trip; display is 8-bit-dithered (see the [bit-depth capability matrix](docs/bit-depth-and-color-capability.md))
 - **GPU-accelerated** hybrid compositing (wgpu / WGSL) — raster tiles and tessellated vector geometry drawn on the same surface
 - **AI** — subject masking (Select Subject) and content-aware fill / repair on local ONNX models, with DirectML acceleration
-- **ID photos and portraits** — cut out, framed from the eyes and chin, on white or blue; portrait retouch; print sheets; ID cards sorted from a folder and laid out on A4
+- **ID photos** — one button: framed from the eyes and chin (2×3, 3×4, 3.3×4.8, 3.5×4.5, 4×6 or 5×5 cm), cut out onto white or blue (or the original background kept), retouched by a preset (woman, man, child, older, light) or by one you saved; a folder of people at once
+- **Portrait retouch** — the same sliders on any portrait: skin, blemishes (moles kept if you wish), dark circles, shine, texture, eyes, nose, lips and teeth, eyebrows, hair, clothes, light and colour cast, AI face detail. The result is a layer of its own; the photo under it is untouched
+- **Print sheets** — ID photos laid out on 10×15 or 13×18 cm paper in one click (3×4: 10 or 18 prints), a mixed sheet of 3×4 and 4×6, or a whole folder; printed at their true size
+- **ID cards and paperwork** — ID cards sorted from a folder and laid out on A4, **Insert Signature** (a signature photographed on paper, its ink kept as a layer), **scan clean-up** for pages shot with a phone, multi-page PDF printing by page range
 - **AI helpers** — Gemini / ChatGPT editing through your own account (with the [browser extension](extension/README.md) or an API key), and **"Nhờ AI làm"** (ask the AI): an agent fills in Word forms, or redraws a logo or a design from a picture as editable vectors, with PDF / SVG / DXF vector import and EPS / CMYK export for print
-- **Updates** — the Windows build checks this repository's [Releases](https://github.com/tongnghia2026/iai/releases) and offers each new version, with a short note of what changed
+- **Updates** — the Windows and Mac builds check this repository's [Releases](https://github.com/tongnghia2026/iai/releases) and offer each new version, with a short note of what changed
 - **Flight recorder** — a journal of what was done and where the app stalled, kept on the user's machine, to find the cause of a freeze or crash
 
 ## Installation
@@ -74,7 +82,7 @@ For Macs with an Apple chip (M1, M2, M3, M4):
 2. Drag **iAi** onto the **Applications** folder beside it.
 3. Open iAi from Applications. The first time, macOS says it cannot verify the app (it is not signed with an Apple developer account): open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**. This is asked only once.
 
-It updates itself like the Windows build (Help ▸ Kiểm tra cập nhật) from the first release that carries the Mac files; until then, for a newer build, download the file again. Intel Macs: build from source as below.
+It updates itself like the Windows build (Help ▸ Kiểm tra cập nhật) and has every feature of it. Intel Macs: build from source as below.
 
 ### Windows
 
@@ -285,7 +293,7 @@ crates/
 ├── iai-canvas/      A page's layers, selection and history with its pixels
 ├── iai-formats/     .iai, PNG, JPEG, TIFF, WebP, BMP, PSD, PDF, SVG, RAW
 ├── iai-layout/      Mail merge (CSV / Excel into templates)
-├── iai-print/       Printing straight to a Windows printer
+├── iai-print/       Printing straight to a printer (Windows; CUPS on macOS)
 ├── iai-ai/          Local ONNX models (DirectML with a CPU fallback)
 ├── iai-pro/         Portrait retouch, ID photos, print sheets, forms, vector redraws
 ├── iai-engine/      The command engine the GUI, scripts and agents call
@@ -299,7 +307,14 @@ docs/agent/          Guide for driving iAi from an AI agent (MCP)
 
 ## Contributing
 
-Contributions are welcome. The codebase is organized around a stable rendering core, so new tools, filters, formats, UI improvements and bug fixes can be added without touching the engine internals. For a bug, open a GitHub issue with reproduction steps, OS/GPU, the complete status message and a sample image that you have permission to share. Please discuss larger changes before submitting a pull request.
+iAi is made by one author, and it gets better with every pair of hands. Contributions are welcome, of any size:
+
+- **You write code** — add a tool, a filter or a format, fix a bug, make the app faster and steadier on more machines. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+- **You don't** — tell what you miss, what broke or what is hard to use: **Help ▸ Góp ý, báo lỗi** in the app, or a GitHub issue.
+
+The Mac build, Skin Smoothing, Liquify, the light filters, brush Dynamics and Insert Signature all carry work sent in by contributors. Thank you!
+
+The codebase is organized around a stable rendering core, so new tools, filters, formats, UI improvements and bug fixes can be added without touching the engine internals. For a bug, open a GitHub issue with reproduction steps, OS/GPU, the complete status message and a sample image that you have permission to share. Please discuss larger changes before submitting a pull request.
 
 ## License
 
@@ -354,4 +369,4 @@ A commercial license also directly supports the work.
 
 - **Email** — minhnghia718@gmail.com
 - **Facebook** — https://www.facebook.com/minhnghia7189/
-- **YouTube** — https://www.youtube.com/@TongNghia3999
+- **YouTube** — https://www.youtube.com/@SaoBacCuc (iAi and technology) · https://www.youtube.com/@TongNghia3999
