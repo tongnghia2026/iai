@@ -3,6 +3,11 @@
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
 01/12/2026
+- Ảnh thẻ tự động: các mẫu có sẵn (Nữ, Nam, Trẻ em…) nay bắt đầu với Cân sáng 0, Xóa mụn 0, Đều màu da 50. Mẫu bạn tự lưu và mức bạn tự đặt vẫn giữ nguyên.
+- Bên Chân dung: các thanh kéo nay bắt đầu giống hệt bên Ảnh thẻ (theo mẫu ảnh thẻ chọn gần nhất); nút «Mặc định» cũng về mức này.
+- Cửa sổ in không còn nháy khi đổi máy in.
+
+01/12/2026
 - iAi nay miễn phí hoàn toàn: ảnh thẻ, chỉnh chân dung, xếp ảnh in, xếp căn cước, điền giấy tờ, «Việc nhanh», «Nhờ AI làm», hiệu ứng thiết kế… ai cũng dùng được ngay, không cần mã, không hết hạn dùng thử.
 - Nút «Ảnh thẻ Pro» nay tên là «Ảnh thẻ». Menu Help không còn mục «Gói Pro». Máy đã nhập mã trước đây vẫn dùng bình thường, không phải làm gì. Cảm ơn bạn đã ủng hộ.
 - Toàn bộ mã nguồn của iAi nay công khai. Thích iAi thì bạn giúp bằng cách giới thiệu cho bạn bè, hoặc Help > «Ủng hộ tác giả».

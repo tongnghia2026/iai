@@ -63,6 +63,12 @@ pub(super) fn kept_presets(ctx: &egui::Context) -> Vec<Preset> {
     kept
 }
 
+/// The sliders a retouch of a new photo starts from, on either side (01/12,
+/// the owner: Chân dung as Ảnh thẻ).
+pub(crate) fn portrait_start() -> PortraitSettings {
+    super::id_photo::starting_settings(&load_presets())
+}
+
 /// The "Công thức" row: load a kept set of sliders, keep the current one
 /// under a name (`naming` holds the name while it is typed; `leave` closes
 /// that field), or delete the one in use. Returns whether `presets` changed.
@@ -631,20 +637,15 @@ pub(crate) fn portrait_dialog(ctx: &egui::Context, data: &UiData, actions: &mut 
     let mut naming: Option<String> = ctx.data_mut(|d| d.get_temp(naming_id).unwrap_or(None));
     let mut s: PortraitSettings = ctx.data_mut(|d| d.get_temp(settings_id).unwrap_or_default());
     let mut id_side = data.dialogs.portrait_id_side;
-    // The dialog opens with no retouch under way, on the side used last. The
-    // Ảnh thẻ side's sliders start from the preset used last, the Chân dung
-    // side's from the usual ones.
+    // The dialog opens with no retouch under way, on the side used last. Both
+    // sides' sliders start alike (`portrait_start`).
     let opened = !ctx.data_mut(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
     if opened && !data.dialogs.portrait_session && !data.dialogs.id_photo_made {
         if let Some(last) = load_pref::<bool>(SIDE_KEY).filter(|&last| last != id_side) {
             id_side = last;
             actions.dialogs.set_portrait_side = Some(last);
         }
-        s = if id_side {
-            super::id_photo::starting_settings(&presets)
-        } else {
-            PortraitSettings::default()
-        };
+        s = super::id_photo::starting_settings(&presets);
     }
     let mut preview: bool = ctx.data_mut(|d| d.get_temp(preview_id).unwrap_or(true));
     let mut masks: bool = ctx.data_mut(|d| d.get_temp(masks_id).unwrap_or(false));
@@ -1221,7 +1222,7 @@ pub(crate) fn portrait_dialog(ctx: &egui::Context, data: &UiData, actions: &mut 
                         ui.add_enabled_ui(ready, |ui| {
                             auto_fix = ui
                                 .button(format!("{} Tự động", ph::MAGIC_WAND))
-                                .on_hover_text("Đặt lại các thanh về mức thường dùng cho ảnh điện thoại bị ám màu, tối, đục (mức một ảnh mới bắt đầu) — rồi chỉnh lại từng thanh nếu cần")
+                                .on_hover_text("Đặt lại các thanh về mức thường dùng cho ảnh điện thoại bị ám màu, tối, đục — rồi chỉnh lại từng thanh nếu cần")
                                 .clicked();
                         });
                         rows(ui, ready, fix)
@@ -1263,7 +1264,7 @@ pub(crate) fn portrait_dialog(ctx: &egui::Context, data: &UiData, actions: &mut 
                     .small_button(format!("{} Mặc định", ph::ARROW_COUNTER_CLOCKWISE))
                     .clicked()
                 {
-                    s = PortraitSettings::default();
+                    s = super::id_photo::starting_settings(&presets);
                 }
                 if ui
                     .small_button(format!("{} Về 0", ph::NUMBER_CIRCLE_ZERO))

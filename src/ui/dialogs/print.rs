@@ -4,6 +4,32 @@ use super::*;
 
 const PRINTER_PICKER_OPEN_ID: &str = "print_printer_picker_open";
 
+/// A printer just chosen is read again before it prints, mostly within a few
+/// tenths of a second. Until this long has gone by the dialog stands as it
+/// was: the lines, buttons and preview changing for that moment and back made
+/// it blink at every printer chosen.
+const QUIET_READ_SECONDS: f64 = 0.6;
+const PRINTER_READ_ID: &str = "print_printer_read";
+
+/// The dialog across a read of the printer.
+#[derive(Clone, Copy, Default)]
+struct PrinterRead {
+    /// When the read under way began.
+    since: Option<f64>,
+    /// The paper and printable area shown before it.
+    shown: Option<PrinterPaper>,
+    /// Print was pressed while it was under way: the print goes once the
+    /// paper is known.
+    print_asked: bool,
+}
+
+/// A paper's size and the area of it the printer reaches, in points.
+#[derive(Clone, Copy)]
+struct PrinterPaper {
+    size: (f32, f32),
+    printable: Option<(f32, f32, f32, f32)>,
+}
+
 /// Whether this build can print: through Windows (GDI) or the Mac's CUPS.
 pub(crate) const CAN_PRINT: bool = cfg!(any(windows, target_os = "macos"));
 
@@ -27,13 +53,43 @@ pub(crate) fn print_dialog(ctx: &egui::Context, data: &UiData, actions: &mut UiA
     let mut do_stop = false;
     let mut do_done = false;
     let mut do_cancel = esc_pressed;
-    let print_layout = print_layout_for_selected_printer(data, layout);
+    let read_id = egui::Id::new(PRINTER_READ_ID);
+    let mut read: PrinterRead = ctx.data(|d| d.get_temp(read_id).unwrap_or_default());
+    let now = ctx.input(|i| i.time);
+    read.since = data
+        .print
+        .print_refreshing
+        .then(|| read.since.unwrap_or(now));
+    // The read shows only once it is slow, or when there is no list yet.
+    let reading = data.print.print_refreshing
+        && (data.print.print_printers.is_empty()
+            || read
+                .since
+                .is_some_and(|since| now - since >= QUIET_READ_SECONDS));
+    let current = PrinterPaper {
+        size: crate::core::print::selected_printer_page_points(
+            data.print.print_printers.as_ref(),
+            &data.print.print_selected_printer,
+        ),
+        printable: crate::core::print::selected_printer_printable_rect(
+            data.print.print_printers.as_ref(),
+            &data.print.print_selected_printer,
+        ),
+    };
+    let paper = match read.shown {
+        Some(shown) if data.print.print_refreshing && !reading => shown,
+        _ => current,
+    };
+    read.shown = Some(paper);
+    let mut print_layout = layout;
+    print_layout.page_points = Some(paper.size);
+    print_layout.printable_rect_points = paper.printable;
     // A sheet still on its way does not hold up the next: it waits its turn.
     // One that has waited long on its printer gives Print's place to Stop.
     let waiting = !data.print.print_waiting_note.is_empty();
     let pages = chosen_pages(ctx, data);
     let can_print = pages.is_ok()
-        && !data.print.print_refreshing
+        && !reading
         && !data.print.print_settings_open
         && !data.print.print_printers.is_empty();
     let default_size = egui::vec2(980.0, 540.0);
@@ -61,7 +117,8 @@ pub(crate) fn print_dialog(ctx: &egui::Context, data: &UiData, actions: &mut UiA
             ui.horizontal_top(|ui| {
                 print_preview_panel(ui, data, &print_layout, preview_size);
                 ui.add_space(10.0);
-                print_settings_panel(ui, data, actions, &mut layout, &mut changed);
+                let panel = PrinterPanel { reading, paper };
+                print_settings_panel(ui, data, actions, panel, &mut layout, &mut changed);
             });
 
             ui.add_space(8.0);
@@ -106,7 +163,20 @@ pub(crate) fn print_dialog(ctx: &egui::Context, data: &UiData, actions: &mut UiA
     if changed {
         actions.print.set_print_layout = Some(layout);
     }
-    if do_print {
+    if do_stop
+        || do_done
+        || do_cancel
+        || waiting
+        || actions.print.open_printer_settings
+        || actions.print.set_print_printer.is_some()
+    {
+        read.print_asked = false;
+    } else if do_print {
+        read.print_asked = true;
+    }
+    // On the paper the printer has now, never the one shown meanwhile.
+    if read.print_asked && can_print && !data.print.print_refreshing {
+        read.print_asked = false;
         actions.print.set_print_layout = Some(print_layout_for_selected_printer(data, layout));
         actions.print.print_send = pages.ok();
     }
@@ -117,7 +187,10 @@ pub(crate) fn print_dialog(ctx: &egui::Context, data: &UiData, actions: &mut UiA
         actions.print.show_print_dialog = Some(false);
         // Never reopen the dialog with the printer list already dropped down.
         ctx.data_mut(|d| d.insert_temp(picker_id, false));
+        // Nor with the paper of the last time.
+        read = PrinterRead::default();
     }
+    ctx.data_mut(|d| d.insert_temp(read_id, read));
 }
 
 pub(crate) fn print_layout_for_selected_printer(
@@ -548,10 +621,19 @@ fn page_range_group(ui: &mut egui::Ui, data: &UiData) {
     });
 }
 
-pub(crate) fn print_settings_panel(
+/// What the settings panel shows of the printer: whether a slow read of it
+/// is under way, and its paper.
+#[derive(Clone, Copy)]
+struct PrinterPanel {
+    reading: bool,
+    paper: PrinterPaper,
+}
+
+fn print_settings_panel(
     ui: &mut egui::Ui,
     data: &UiData,
     actions: &mut UiActions,
+    panel: PrinterPanel,
     layout: &mut crate::core::print::PrintLayout,
     changed: &mut bool,
 ) {
@@ -577,7 +659,7 @@ pub(crate) fn print_settings_panel(
                 });
                 if ui
                     .add_enabled(
-                        !data.print.print_refreshing && !data.print.print_settings_open,
+                        !panel.reading && !data.print.print_settings_open,
                         egui::Button::new("Refresh"),
                     )
                     .clicked()
@@ -585,42 +667,35 @@ pub(crate) fn print_settings_panel(
                     actions.print.refresh_printers = true;
                 }
             });
-            if data.print.print_refreshing {
+            // Always the same two lines: nothing below them moves when the
+            // printer is read.
+            let note = |ui: &mut egui::Ui, text: String| {
                 ui.label(
-                    egui::RichText::new("Reading printer paper settings...")
+                    egui::RichText::new(text)
                         .color(egui::Color32::GRAY)
                         .size(10.0),
                 );
-            } else if !data.print.print_printers.is_empty() {
-                let (paper_w, paper_h) = crate::core::print::selected_printer_page_points(
-                    data.print.print_printers.as_ref(),
-                    &data.print.print_selected_printer,
-                );
-                let printable = crate::core::print::selected_printer_printable_rect(
-                    data.print.print_printers.as_ref(),
-                    &data.print.print_selected_printer,
-                );
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Paper: {:.3} x {:.3} in",
-                        paper_w / 72.0,
-                        paper_h / 72.0
-                    ))
-                    .color(egui::Color32::GRAY)
-                    .size(10.0),
-                );
-                if let Some(rect) = printable {
-                    let mode = print_printable_mode_label((paper_w, paper_h), rect);
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "Printable: {:.3} x {:.3} in ({mode})",
+            };
+            let (paper_w, paper_h) = panel.paper.size;
+            let lines = if panel.reading {
+                ["Reading printer paper settings...".to_string(), " ".to_string()]
+            } else if data.print.print_printers.is_empty() {
+                [" ".to_string(), " ".to_string()]
+            } else {
+                [
+                    format!("Paper: {:.3} x {:.3} in", paper_w / 72.0, paper_h / 72.0),
+                    panel.paper.printable.map_or(" ".to_string(), |rect| {
+                        format!(
+                            "Printable: {:.3} x {:.3} in ({})",
                             rect.2 / 72.0,
-                            rect.3 / 72.0
-                        ))
-                        .color(egui::Color32::GRAY)
-                        .size(10.0),
-                    );
-                }
+                            rect.3 / 72.0,
+                            print_printable_mode_label((paper_w, paper_h), rect)
+                        )
+                    }),
+                ]
+            };
+            for line in lines {
+                note(ui, line);
             }
             ui.horizontal(|ui| {
                 ui.label("Copies:");
@@ -633,7 +708,7 @@ pub(crate) fn print_settings_panel(
                 }
                 if ui
                     .add_enabled(
-                        !data.print.print_refreshing && !data.print.print_settings_open,
+                        !panel.reading && !data.print.print_settings_open,
                         egui::Button::new(if data.print.print_settings_open {
                             "Printer Settings Open..."
                         } else {
@@ -1086,5 +1161,90 @@ mod tests {
             });
             image.save(std::path::Path::new(&dir).join(file)).unwrap();
         }
+    }
+
+    /// Choosing a printer has it read again for a moment: meanwhile all that
+    /// the dialog draws stays (it blinked), and a read that drags on is said
+    /// without moving what is below.
+    #[test]
+    fn a_short_read_of_the_printer_changes_nothing_on_screen() {
+        let ctx = egui::Context::default();
+        let ready = data_with_a_printer();
+        let drawn = |time: f64, data: &UiData| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN)),
+                time: Some(time),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                print_dialog(ui.ctx(), data, &mut UiActions::default())
+            });
+            output
+                .shapes
+                .iter()
+                .map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) => format!(
+                        "{} {:?} {:?} {} {:?}",
+                        text.galley.text(),
+                        text.pos,
+                        text.override_text_color,
+                        text.opacity_factor,
+                        text.galley
+                            .job
+                            .sections
+                            .iter()
+                            .map(|s| s.format.color)
+                            .collect::<Vec<_>>(),
+                    ),
+                    other => format!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        for i in 0..10 {
+            drawn(f64::from(i) * 0.1, &ready);
+        }
+        let before = drawn(1.0, &ready);
+
+        // The printer being read; its slot still has another paper.
+        let mut reading = data_with_a_printer();
+        reading.print.print_refreshing = true;
+        std::sync::Arc::make_mut(&mut reading.print.print_printers)[0].paper_points =
+            Some((369, 510));
+        assert_eq!(drawn(1.1, &reading), before);
+        assert_eq!(drawn(1.3, &reading), before);
+
+        let slow = drawn(2.0, &reading);
+        assert!(slow.iter().any(|s| s.starts_with("Reading printer paper")));
+        let copies = |drawn: &[String]| drawn.iter().find(|s| s.starts_with("Copies:")).cloned();
+        assert!(copies(&before).is_some());
+        assert_eq!(copies(&slow), copies(&before));
+    }
+
+    #[test]
+    fn print_pressed_during_a_read_goes_out_once_the_paper_is_known() {
+        let ctx = egui::Context::default();
+        let ready = data_with_a_printer();
+        draw(&ctx, &ready, vec![]);
+        draw(&ctx, &ready, vec![]);
+        let mut reading = data_with_a_printer();
+        reading.print.print_refreshing = true;
+        let (_, texts) = draw(&ctx, &reading, vec![]);
+        let print = texts
+            .iter()
+            .find(|(text, _)| text.trim() == "Print")
+            .expect("Print button")
+            .1
+            + egui::vec2(8.0, 6.0);
+        let asked = click(&ctx, &reading, print);
+        assert!(asked.print.print_send.is_none());
+        // The paper as just read is the one printed on.
+        let mut read = data_with_a_printer();
+        std::sync::Arc::make_mut(&mut read.print.print_printers)[0].paper_points = Some((369, 510));
+        let (sent, _) = draw(&ctx, &read, vec![]);
+        assert!(sent.print.print_send.is_some());
+        let layout = sent.print.set_print_layout.expect("layout");
+        assert_eq!(layout.page_points, Some((369.0, 510.0)));
+        let (after, _) = draw(&ctx, &read, vec![]);
+        assert!(after.print.print_send.is_none());
     }
 }

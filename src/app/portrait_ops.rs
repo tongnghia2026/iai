@@ -408,12 +408,12 @@ impl App {
         });
         let hidden_by_hand = reopened.as_ref().is_some_and(|r| !r.visible);
         // A reopened layer brings back its own sliders; a new photo starts
-        // from the defaults, never from the last photo's (not everyone wants
+        // from the usual levels, never from the last photo's (not everyone wants
         // a slimmer face or lipstick).
         let restore_settings = Some(match &reopened {
             Some(reopened) => reopened.recipe.settings,
             None if retouched => PortraitSettings::NEUTRAL,
-            None => PortraitSettings::default(),
+            None => crate::ui::dialogs::portrait_start(),
         });
         let restore_faces = reopened.is_none().then(Vec::new);
         // Otherwise the preview is drawn on the photo layer: it has to show.
@@ -2011,10 +2011,11 @@ mod tests {
         let original = photo_pixels(&app);
         let undo_before = app.docs.documents[0].canvas.undo_count();
         app.begin_portrait().unwrap();
-        // A new photo starts from the defaults with every face on.
+        // A new photo starts as an ID photo does, with every face on.
+        let start = crate::core::portrait::presets::id_photo_start();
         assert_eq!(
             app.portrait_restore(),
-            (false, Some(PortraitSettings::default()), Some(Vec::new()))
+            (false, Some(start), Some(Vec::new()))
         );
         let started = Instant::now();
         while app
@@ -2201,9 +2202,12 @@ mod tests {
             (false, Some(preset), Some(Vec::new()))
         );
         app.cancel_portrait();
-        // Without one, the defaults.
+        // Without one, as an ID photo does.
         app.begin_portrait_from(None).unwrap();
-        assert_eq!(app.portrait_restore().1, Some(PortraitSettings::default()));
+        assert_eq!(
+            app.portrait_restore().1,
+            Some(crate::core::portrait::presets::id_photo_start())
+        );
         app.cancel_portrait();
     }
 

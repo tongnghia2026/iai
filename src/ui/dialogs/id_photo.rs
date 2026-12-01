@@ -10,7 +10,7 @@ use super::*;
 use crate::core::id_photo::{DEFAULT_WIDEN, IdPhotoOptions, IdPhotoRequest};
 use crate::core::imposition::{Backdrop, PhotoKind};
 use crate::core::portrait::PortraitSettings;
-use crate::core::portrait::presets::Preset;
+use crate::core::portrait::presets::{self, Preset};
 use crate::ui::{ErrandIntent, ErrandJob};
 use egui_phosphor::regular as ph;
 
@@ -20,8 +20,6 @@ const OPTIONS_ID: &str = "id_photo_options";
 const MAKE_LABEL: &str = "Làm ảnh thẻ tự động";
 const DRESS_LABEL: &str = "Thay áo AI…";
 
-/// The sliders the Ảnh thẻ side opens with: the preset used last, if it is
-/// still kept.
 /// The side's sliders, set aside while a retouch started here goes on with a
 /// photo already made ("Chỉnh tiếp ảnh này") and has the dialog's sliders:
 /// with them, whether that retouch has begun. The dialog gives them back
@@ -45,12 +43,14 @@ fn making_from(ctx: &egui::Context, settings: &PortraitSettings) -> PortraitSett
         .map_or(*settings, |(aside, _)| aside)
 }
 
+/// The sliders a photo starts from, on either side: the Ảnh thẻ preset used
+/// last, if it is still kept, otherwise those an ID photo starts from.
 pub(super) fn starting_settings(presets: &[Preset]) -> PortraitSettings {
     let name: String = load_pref(PRESET_KEY).unwrap_or_default();
     presets
         .iter()
         .find(|p| p.name == name)
-        .map_or_else(PortraitSettings::default, |p| p.settings)
+        .map_or_else(presets::id_photo_start, |p| p.settings)
 }
 
 /// A preset's name on its chip: "Ảnh thẻ nữ" is "Nữ" here.

@@ -15,17 +15,44 @@ pub struct Preset {
 /// install that already took an earlier round is brought up once
 /// ([`bring_up`]). Round 2: "Sống mũi cao" stands at 30, not at rest.
 /// Round 3 (10/11, the owner): "Cân sáng" 80 and "Chi tiết mặt (AI)" 60
-/// come down to 50.
-pub const BUILT_IN_ROUND: u32 = 3;
+/// come down to 50. Round 4 (01/12, the owner): "Cân sáng" and "Xóa mụn" at
+/// rest, "Đều màu da" 50.
+pub const BUILT_IN_ROUND: u32 = 4;
 
-/// Where the built-in presets start "Cân sáng" and "Chi tiết mặt (AI)"
-/// (10/11, the owner: 50 each).
+/// Where round 3 of the built-in presets started "Cân sáng" and "Chi tiết
+/// mặt (AI)" (10/11, the owner: 50 each).
 const START_EXPOSURE: f32 = 50.0;
 const START_AI_DETAIL: f32 = 50.0;
+
+/// `settings` as an ID photo starts (01/12, the owner): "Cân sáng" and "Xóa
+/// mụn" at rest, "Đều màu da" 50.
+fn for_id_photo(settings: PortraitSettings) -> PortraitSettings {
+    PortraitSettings {
+        fix_exposure: 0.0,
+        blemish: 0.0,
+        even_tone: 50.0,
+        ..settings
+    }
+}
+
+/// The sliders an ID photo starts from when no preset has been chosen.
+pub fn id_photo_start() -> PortraitSettings {
+    for_id_photo(PortraitSettings::default())
+}
 
 /// The presets an install starts with. None changes the face's shape: they
 /// are for ID photos.
 pub fn built_in() -> Vec<Preset> {
+    let mut presets = built_in_round_3();
+    for preset in &mut presets {
+        preset.settings = for_id_photo(preset.settings);
+    }
+    presets
+}
+
+/// The built-in presets as round 3 gave them, "Cân sáng", "Xóa mụn" and "Đều
+/// màu da" each at a level of its own.
+fn built_in_round_3() -> Vec<Preset> {
     let base = PortraitSettings {
         fix_exposure: START_EXPOSURE,
         ai_detail: START_AI_DETAIL,
@@ -132,7 +159,7 @@ pub fn add_built_in(presets: &mut Vec<Preset>) {
 /// The built-in presets as round 2 gave them: "Cân sáng" and "Chi tiết mặt
 /// (AI)" at the defaults of the time.
 fn built_in_round_2() -> Vec<Preset> {
-    let mut presets = built_in();
+    let mut presets = built_in_round_3();
     let d = PortraitSettings::default();
     for preset in &mut presets {
         preset.settings.fix_exposure = d.fix_exposure;
@@ -181,6 +208,27 @@ pub fn bring_up(presets: &[Preset], had: u32) -> Vec<Preset> {
             }
             if kept.settings.ai_detail >= 60.0 {
                 kept.settings.ai_detail = START_AI_DETAIL;
+            }
+        }
+    }
+    if had != 0 && had < 4 {
+        // "Cân sáng", "Xóa mụn" and "Đều màu da" still where a round left
+        // them come to where an ID photo starts now; a value the owner set
+        // stays.
+        let d = PortraitSettings::default();
+        for was in built_in_round_3() {
+            let Some(kept) = presets.iter_mut().find(|p| p.name == was.name) else {
+                continue;
+            };
+            let (now, s) = (for_id_photo(was.settings), &mut kept.settings);
+            if s.fix_exposure == was.settings.fix_exposure || s.fix_exposure == d.fix_exposure {
+                s.fix_exposure = now.fix_exposure;
+            }
+            if s.blemish == was.settings.blemish {
+                s.blemish = now.blemish;
+            }
+            if s.even_tone == was.settings.even_tone {
+                s.even_tone = now.even_tone;
             }
         }
     }
@@ -320,10 +368,11 @@ mod tests {
     }
 
     /// 10/11: the owner's presets kept from before stood at "Cân sáng" 80
-    /// and "Chi tiết mặt (AI)" 60; round 3 brings both to 50 and leaves the
-    /// rest, and the owner's own presets, alone.
+    /// and "Chi tiết mặt (AI)" 60; round 3 brought both to 50 (round 4 then
+    /// puts "Cân sáng" at rest) and left the rest, and the owner's own
+    /// presets, alone.
     #[test]
-    fn round_three_brings_light_and_ai_detail_down_to_fifty() {
+    fn an_install_of_round_two_comes_all_the_way_up() {
         let old = |name: &str, ai_detail: f32| Preset {
             name: name.to_string(),
             settings: PortraitSettings {
@@ -340,16 +389,39 @@ mod tests {
         ];
         let now = bring_up(&kept, 2);
         let read = |i: usize| (now[i].settings.fix_exposure, now[i].settings.ai_detail);
-        assert_eq!(read(0), (50.0, 50.0));
-        assert_eq!(read(1), (50.0, 40.0));
+        assert_eq!(read(0), (0.0, 50.0));
+        assert_eq!(read(1), (0.0, 40.0));
         assert_eq!(read(2), (80.0, 60.0));
         assert_eq!(now[0].settings.smooth, 55.0);
         // Once there, nothing more moves.
         assert_eq!(bring_up(&now, BUILT_IN_ROUND), now);
         for preset in built_in() {
-            assert_eq!(preset.settings.fix_exposure, 50.0, "{}", preset.name);
             assert!(preset.settings.ai_detail <= 50.0, "{}", preset.name);
         }
+    }
+
+    /// 01/12, the owner: an ID photo starts with "Cân sáng" 0, "Xóa mụn" 0
+    /// and "Đều màu da" 50, whichever preset, or none, it starts from.
+    #[test]
+    fn an_id_photo_starts_at_the_owners_levels() {
+        let read = |s: &PortraitSettings| (s.fix_exposure, s.blemish, s.even_tone);
+        let wanted = (0.0, 0.0, 50.0);
+        assert_eq!(read(&id_photo_start()), wanted);
+        for preset in built_in() {
+            assert_eq!(read(&preset.settings), wanted, "{}", preset.name);
+        }
+        // An install of round 3 is brought there...
+        let mut kept = built_in_round_3();
+        assert_eq!(bring_up(&kept, 3), built_in());
+        // ...but for what its owner set, and the presets of their own.
+        kept[0].settings.blemish = 33.0;
+        kept.push(Preset {
+            name: "Của tôi".to_string(),
+            settings: PortraitSettings::default(),
+        });
+        let up = bring_up(&kept, 3);
+        assert_eq!(read(&up[0].settings), (0.0, 33.0, 50.0));
+        assert_eq!(up.last(), kept.last());
     }
 
     #[test]
@@ -401,7 +473,11 @@ mod tests {
         let up = bring_up(&kept, 1);
         assert_eq!(up.len(), 3, "what was deleted stays deleted");
         assert_eq!(up[0], built_in()[0], "as given: it is what it is now");
-        assert_eq!(up[1].settings, changed, "the owner's change stays");
+        assert_eq!(
+            up[1].settings,
+            for_id_photo(changed),
+            "the owner's change stays, the three left alone come along"
+        );
         assert_eq!(up[2], mine);
         // Brought up already, nothing more is done.
         assert_eq!(bring_up(&up, BUILT_IN_ROUND), up);
