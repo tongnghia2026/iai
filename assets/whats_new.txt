@@ -2,6 +2,9 @@
 # mới nhất ở trên; dòng đầu là ngày, mỗi dòng sau là một điểm mới. App hiện khối
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
+02/12/2026
+- File PDF có nền một màu (bảng tên, băng rôn, thiệp nền đỏ…) nay mở và phóng to mượt trong Foxit hay trình xem PDF khác, không còn giật; in ra vẫn y như cũ.
+
 01/12/2026
 - Ảnh thẻ tự động: các mẫu có sẵn (Nữ, Nam, Trẻ em…) nay bắt đầu với Cân sáng 0, Xóa mụn 0, Đều màu da 50. Mẫu bạn tự lưu và mức bạn tự đặt vẫn giữ nguyên.
 - Bên Chân dung: các thanh kéo nay bắt đầu giống hệt bên Ảnh thẻ (theo mẫu ảnh thẻ chọn gần nhất); nút «Mặc định» cũng về mức này.

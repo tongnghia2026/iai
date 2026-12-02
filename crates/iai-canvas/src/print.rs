@@ -376,10 +376,13 @@ fn ink_bounds(pixels: &[u8], w: u32, h: u32, cmyk: bool) -> Option<[u32; 4]> {
 /// page whose drawing is all vectors keeps no page-sized white picture, the
 /// thing a viewer decoded (and colour-managed) on every redraw, which made
 /// such a PDF slow to zoom however small the file.
-fn trimmed_base(pixels: &[u8], w: u32, h: u32, cmyk: bool) -> Result<(Vec<u8>, [u32; 4]), String> {
+fn trimmed_base(pixels: &[u8], w: u32, h: u32, cmyk: bool) -> Result<TrimmedBase, String> {
     let Some(rect) = ink_bounds(pixels, w, h, cmyk) else {
-        return Ok((Vec::new(), [0, 0, 0, 0]));
+        return Ok((Vec::new(), [0, 0, 0, 0], None));
     };
+    if !cmyk && let Some(rgb) = flat_colour(pixels, w, rect) {
+        return Ok((Vec::new(), rect, Some(rgb)));
+    }
     let [_, _, rw, rh] = rect;
     let whole = rect == [0, 0, w, h];
     let cut;
@@ -394,7 +397,37 @@ fn trimmed_base(pixels: &[u8], w: u32, h: u32, cmyk: bool) -> Result<(Vec<u8>, [
     } else {
         compress_rgb_lossless(part, rw, rh)?
     };
-    Ok((compressed, rect))
+    Ok((compressed, rect, None))
+}
+
+/// What [`trimmed_base`] keeps of a page: the compressed picture, where it
+/// lies (see [`EncodedPdfPage::base`]) and, when that rectangle is one solid
+/// colour, the colour instead of a picture (see [`EncodedPdfPage::flat`]).
+type TrimmedBase = (Vec<u8>, [u32; 4], Option<[u8; 3]>);
+
+/// The colour-space resource name a flat background paints through when the
+/// page embeds an RGB profile.
+const FLAT_BASE_CS: &str = "IaiBase";
+
+/// The colour of the `rect` of an RGBA page when every pixel in it is that one
+/// colour, fully opaque: a plain coloured background, which a PDF then paints
+/// as a filled rectangle instead of carrying a page-sized picture a viewer
+/// resamples on every redraw (a red name plate zoomed in Foxit lagged).
+fn flat_colour(pixels: &[u8], w: u32, rect: [u32; 4]) -> Option<[u8; 3]> {
+    let [x, y, rw, rh] = rect;
+    let row_len = w as usize * 4;
+    let first = (y as usize) * row_len + (x as usize) * 4;
+    let colour = pixels.get(first..first + 4)?;
+    if colour[3] != 255 {
+        return None;
+    }
+    let span = (x as usize * 4)..((x + rw) as usize * 4);
+    let uniform = pixels
+        .chunks_exact(row_len)
+        .skip(y as usize)
+        .take(rh as usize)
+        .all(|row| row[span.clone()].chunks_exact(4).all(|px| px == colour));
+    uniform.then(|| [colour[0], colour[1], colour[2]])
 }
 
 /// Row-band height pulled per callback by [`encode_pdf_page_streamed`].
@@ -438,6 +471,7 @@ pub fn encode_pdf_page_streamed(
         dpi,
         // Pulled band by band: what is paper is not known before the end.
         base: [0, 0, w, h],
+        flat: None,
         components: 3,
         vector_w: w,
         vector_h: h,
@@ -514,9 +548,16 @@ pub fn build_pdf_encoded_with_vectors(
     // profile as the raster image — otherwise they render with the viewer's own
     // default CMYK and come out the wrong colour.
     let cmyk_cs = (page.components == 4 && icc.is_some()).then_some("IaiCmyk");
+    // A flat background on a page with a profile paints through that profile,
+    // as its picture would have.
+    let base_cs =
+        (page.components == 3 && page.flat.is_some() && icc.is_some()).then_some(FLAT_BASE_CS);
     let colorspace_resources = {
         let mut entries = pdf_spot_colorspace_entries(vectors);
         if let Some(name) = cmyk_cs {
+            entries.push_str(&format!("/{name} [/ICCBased 6 0 R] "));
+        }
+        if let Some(name) = base_cs {
             entries.push_str(&format!("/{name} [/ICCBased 6 0 R] "));
         }
         if entries.is_empty() {
@@ -551,7 +592,7 @@ pub fn build_pdf_encoded_with_vectors(
     let overlay_xobject: String = (0..overlay_streams.len())
         .map(|k| format!(" /Im{} {} 0 R", k + 1, first_overlay_obj + 2 * k + 1))
         .collect();
-    let has_base = page.base[2] > 0 && page.base[3] > 0;
+    let has_base = page.has_picture();
     let base_xobject = if has_base { "/Im0 5 0 R" } else { "" };
     pdf.extend_from_slice(
         format!(
@@ -562,7 +603,7 @@ pub fn build_pdf_encoded_with_vectors(
     );
 
     let mut content = format!("q\n{clip_x:.2} {clip_y:.2} {clip_w:.2} {clip_h:.2} re W n\n");
-    append_base_picture(&mut content, page, (dw, dh, tx, ty));
+    append_base_picture(&mut content, page, (dw, dh, tx, ty), base_cs);
     content.push_str("Q\n");
     // Overlay crisp vector paths, the pictures among them at their places in
     // the stack (clipped as the base image is). RGB pages emit rg/RG; a
@@ -703,6 +744,9 @@ pub struct EncodedPdfPage {
     /// in the page's `w × h` pixels, the rest plain paper. Width or height 0:
     /// the page is all paper and has no picture at all (see [`ink_bounds`]).
     base: [u32; 4],
+    /// `Some` when the whole `base` rectangle is this one opaque sRGB colour:
+    /// it is painted as a filled rectangle and `compressed_rgb` is empty.
+    flat: Option<[u8; 3]>,
     /// Colour components per pixel in the compressed stream: 3 = RGB,
     /// 4 = DeviceCMYK (ink planes, 255 = full ink).
     components: u8,
@@ -718,6 +762,12 @@ pub struct EncodedPdfPage {
 }
 
 impl EncodedPdfPage {
+    /// Whether the page carries a picture (`/Im0`): something not paper that
+    /// is not one flat colour.
+    fn has_picture(&self) -> bool {
+        self.base[2] > 0 && self.base[3] > 0 && self.flat.is_none()
+    }
+
     /// Attach the pictures to draw among the native vectors: RGB ones on an RGB
     /// page, ink ones (cmyk_alpha) on a CMYK page; the others are dropped.
     pub fn with_overlays(mut self, overlays: Vec<PdfOverlay>) -> Self {
@@ -759,13 +809,14 @@ pub fn encode_pdf_page(rgba: &[u8], w: u32, h: u32, dpi: f32) -> Result<EncodedP
     if rgba.len() < expected {
         return Err("Image buffer too small to export PDF".into());
     }
-    let (compressed_rgb, base) = trimmed_base(rgba, w, h, false)?;
+    let (compressed_rgb, base, flat) = trimmed_base(rgba, w, h, false)?;
     Ok(EncodedPdfPage {
         compressed_rgb,
         w,
         h,
         dpi,
         base,
+        flat,
         components: 3,
         vector_w: w,
         vector_h: h,
@@ -793,13 +844,14 @@ pub fn encode_pdf_page_cmyk(
     if cmyk.len() < expected {
         return Err("Ink buffer too small to export PDF".into());
     }
-    let (compressed_rgb, base) = trimmed_base(cmyk, w, h, true)?;
+    let (compressed_rgb, base, flat) = trimmed_base(cmyk, w, h, true)?;
     Ok(EncodedPdfPage {
         compressed_rgb,
         w,
         h,
         dpi,
         base,
+        flat,
         components: 4,
         vector_w: w,
         vector_h: h,
@@ -2630,6 +2682,7 @@ fn pdf_spot_colorspace_entries(objects: &[PdfVectorObject]) -> String {
     entries
 }
 
+#[cfg(test)]
 pub(crate) fn pdf_colorspace_resources(objects: &[PdfVectorObject]) -> String {
     let entries = pdf_spot_colorspace_entries(objects);
     if entries.is_empty() {
@@ -2796,13 +2849,33 @@ pub fn append_vector_content(
 /// dh` points at `tx, ty`) filled white as the page-sized picture made it (on
 /// a CMYK page paper is no ink: nothing to lay down), then the picture, when
 /// the page has one, at its place in it (see [`EncodedPdfPage::base`]).
-fn append_base_picture(out: &mut String, page: &EncodedPdfPage, area: (f32, f32, f32, f32)) {
+fn append_base_picture(
+    out: &mut String,
+    page: &EncodedPdfPage,
+    area: (f32, f32, f32, f32),
+    flat_cs: Option<&str>,
+) {
     let (dw, dh, tx, ty) = area;
     if page.components == 3 {
         out.push_str(&format!("1 1 1 rg\n{tx:.2} {ty:.2} {dw:.2} {dh:.2} re f\n"));
     }
     let [x, y, bw, bh] = page.base;
     if bw == 0 || bh == 0 {
+        return;
+    }
+    if let Some([r, g, b]) = page.flat {
+        let (sx, sy) = (dw / page.w.max(1) as f32, dh / page.h.max(1) as f32);
+        let (px, py) = (tx + x as f32 * sx, ty + dh - (y + bh) as f32 * sy);
+        let (r, g, b) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+        match flat_cs {
+            Some(cs) => out.push_str(&format!("/{cs} cs {r:.4} {g:.4} {b:.4} sc\n")),
+            None => out.push_str(&format!("{r:.4} {g:.4} {b:.4} rg\n")),
+        }
+        out.push_str(&format!(
+            "{px:.4} {py:.4} {:.4} {:.4} re f\n",
+            bw as f32 * sx,
+            bh as f32 * sy
+        ));
         return;
     }
     if page.base == [0, 0, page.w, page.h] {
@@ -3210,10 +3283,25 @@ pub fn build_pdf_multipage_encoded(
             .get(i)
             .map(|objects| pdf_extgstate_resources(objects))
             .unwrap_or_default();
-        let colorspace_resources = vectors
-            .get(i)
-            .map(|objects| pdf_colorspace_resources(objects))
-            .unwrap_or_default();
+        // A flat background paints through the shared RGB profile, as its
+        // picture would have.
+        let base_cs = icc_obj
+            .filter(|_| e.components == 3 && pages[i].flat.is_some())
+            .map(|obj| (FLAT_BASE_CS, obj));
+        let colorspace_resources = {
+            let mut entries = vectors
+                .get(i)
+                .map(|objects| pdf_spot_colorspace_entries(objects))
+                .unwrap_or_default();
+            if let Some((name, obj)) = base_cs {
+                entries.push_str(&format!("/{name} [/ICCBased {obj} 0 R] "));
+            }
+            if entries.is_empty() {
+                String::new()
+            } else {
+                format!("/ColorSpace << {entries}>>")
+            }
+        };
 
         // TrimBox / BleedBox tag the cut size when press marks are on: the
         // artwork is the bleed box, the trim box is that inset by the bleed.
@@ -3234,7 +3322,7 @@ pub fn build_pdf_multipage_encoded(
             .enumerate()
             .map(|(k, (smask, _, _))| format!(" /Im{} {} 0 R", k + 1, smask + 1))
             .collect();
-        let has_base = pages[i].base[2] > 0 && pages[i].base[3] > 0;
+        let has_base = pages[i].has_picture();
         let base_xobject = if has_base {
             format!("/Im0 {image_obj} 0 R")
         } else {
@@ -3251,7 +3339,12 @@ pub fn build_pdf_multipage_encoded(
         );
 
         let mut content = format!("q\n0 0 {:.2} {:.2} re W n\n", e.pw, e.ph);
-        append_base_picture(&mut content, &pages[i], (e.dw, e.dh, e.tx, e.ty));
+        append_base_picture(
+            &mut content,
+            &pages[i],
+            (e.dw, e.dh, e.tx, e.ty),
+            base_cs.map(|(name, _)| name),
+        );
         content.push_str("Q\n");
         // Overlay crisp vector paths, the pictures among them at their places
         // in the stack. RGB pages emit rg/RG; DeviceCMYK ink pages emit raw
@@ -4231,6 +4324,50 @@ mod tests {
             encode_pdf_page(&photo, w, h, 72.0).unwrap().base,
             [0, 0, w, h]
         );
+    }
+
+    /// A page whose picture is one solid colour (a red name plate under
+    /// vector lettering) carries no picture: the colour is a filled rectangle,
+    /// through the page's profile when it has one. One odd pixel keeps the
+    /// picture.
+    #[test]
+    fn a_flat_coloured_page_is_a_rectangle_not_a_picture() {
+        let (w, h) = (40u32, 20u32);
+        let red: Vec<u8> = (0..w * h).flat_map(|_| [200u8, 16, 46, 255]).collect();
+        let page = encode_pdf_page(&red, w, h, 72.0).unwrap();
+        assert_eq!(page.flat, Some([200, 16, 46]));
+        assert!(page.compressed_rgb.is_empty());
+        let pdf = build_pdf_multipage_encoded(&[page], &[], PrintMarks::none(), None).unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(!text.contains("/Subtype /Image") && !text.contains("/Im0"));
+        assert!(text.contains("0.7843 0.0627 0.1804 rg"), "{text}");
+        assert!(
+            text.contains("0.0000 0.0000 40.0000 20.0000 re f"),
+            "{text}"
+        );
+
+        let icc = iai_color::cms::srgb_icc_bytes();
+        let pdf =
+            build_pdf_with_vectors(&red, w, h, 72.0, &[], &PrintLayout::default(), Some(&icc))
+                .unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/IaiBase [/ICCBased 6 0 R]"), "{text}");
+        assert!(
+            text.contains("/IaiBase cs 0.7843 0.0627 0.1804 sc"),
+            "{text}"
+        );
+        assert!(!text.contains("/Im0"));
+        let page = encode_pdf_page(&red, w, h, 72.0).unwrap();
+        let pdf =
+            build_pdf_multipage_encoded(&[page], &[], PrintMarks::none(), Some(&icc)).unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/IaiBase [/ICCBased 6 0 R]"), "{text}");
+
+        let mut odd = red.clone();
+        odd[(5 * w as usize + 7) * 4] = 201;
+        let page = encode_pdf_page(&odd, w, h, 72.0).unwrap();
+        assert_eq!(page.flat, None);
+        assert_eq!(page.base, [0, 0, w, h]);
     }
 
     /// A picture between two vector layers is drawn between them, cut to its
