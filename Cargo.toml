@@ -63,7 +63,13 @@ egui-winit = "0.34"
 png = "0.17"
 tiff = "0.11"
 lcms2 = "6"
-lcms2-sys = "4"
+# Built from source into the program, never taken from the build machine: a
+# Mac runner has these in Homebrew, and a program linked against
+# /opt/homebrew/... does not start on a Mac without them (4 December 2026).
+# `.github/scripts/check_mac_links.sh` refuses a build that slips again.
+lcms2-sys = { version = "4", features = ["static"] }
+lzma-sys = { version = "0.1", features = ["static"] }
+bzip2-sys = { version = "0.1", features = ["static"] }
 foreign-types-shared = "0.3"
 zip = "2"
 serde = { version = "1", features = ["derive"] }

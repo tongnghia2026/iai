@@ -2,6 +2,9 @@
 # mới nhất ở trên; dòng đầu là ngày, mỗi dòng sau là một điểm mới. App hiện khối
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
+04/12/2026
+- Máy Mac: sửa lỗi bản trước cập nhật xong thì app tắt ngay khi mở.
+
 02/12/2026
 - File PDF có nền một màu (bảng tên, băng rôn, thiệp nền đỏ…) nay mở và phóng to mượt trong Foxit hay trình xem PDF khác, không còn giật; in ra vẫn y như cũ.
 
