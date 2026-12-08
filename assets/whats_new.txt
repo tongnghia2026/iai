@@ -2,6 +2,9 @@
 # mới nhất ở trên; dòng đầu là ngày, mỗi dòng sau là một điểm mới. App hiện khối
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
+08/12/2026
+- Máy có card màn hình đời cũ: sửa lỗi app báo «Không tạo được thiết bị GPU» rồi không mở được. Nay app vẫn mở, chạy chậm hơn một chút trên những máy này.
+
 04/12/2026
 - Máy Mac: sửa lỗi bản trước cập nhật xong thì app tắt ngay khi mở.
 

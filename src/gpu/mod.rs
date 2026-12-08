@@ -259,6 +259,20 @@ fn canvas_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
+/// The limits the app's device is asked for: wgpu's defaults, with the
+/// largest 2D texture the adapter allows.
+fn device_limits(max_texture_dimension_2d: u32) -> wgpu::Limits {
+    wgpu::Limits {
+        max_texture_dimension_2d,
+        ..wgpu::Limits::default()
+    }
+}
+
+/// Whether an adapter with `allowed` limits can give the app its device.
+fn adapter_meets_device_limits(allowed: &wgpu::Limits) -> bool {
+    device_limits(allowed.max_texture_dimension_2d).check_limits(allowed)
+}
+
 impl GpuState {
     pub fn new(
         window: Arc<Window>,
@@ -272,20 +286,33 @@ impl GpuState {
             let surface = instance
                 .create_surface(Arc::clone(&window))
                 .map_err(|e| format!("Không tạo được surface đồ hoạ: {e}"))?;
-            let adapter = [
+            let found: Vec<wgpu::Adapter> = [
                 (wgpu::PowerPreference::HighPerformance, false),
                 (wgpu::PowerPreference::LowPower, false),
                 (wgpu::PowerPreference::LowPower, true),
             ]
             .into_iter()
-            .find_map(|(power_preference, force_fallback_adapter)| {
+            .filter_map(|(power_preference, force_fallback_adapter)| {
                 pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                     compatible_surface: Some(&surface),
                     power_preference,
                     force_fallback_adapter,
                 }))
                 .ok()
-            });
+            })
+            .collect();
+            // An adapter that cannot give the limits the device asks for
+            // (no compute at all: an old card on OpenGL below 4.3) is passed
+            // over for the next, down to Windows' software renderer (WARP),
+            // which gives them all. 08/12/2026: a customer's machine picked
+            // such a card and iAi refused to start ("max_compute_workgroups_
+            // per_dimension ... allowed 0"). Only when nothing better exists
+            // is the first one kept, to fail with the device's own error.
+            let first_able = found
+                .iter()
+                .position(|a| adapter_meets_device_limits(&a.limits()))
+                .unwrap_or(0);
+            let adapter = found.into_iter().nth(first_able);
             Ok(adapter.map(|adapter| (instance, surface, adapter)))
         };
         let mut picked = open(instance_descriptor())?;
@@ -345,10 +372,7 @@ impl GpuState {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("iai_device"),
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits {
-                max_texture_dimension_2d: max_tex,
-                ..wgpu::Limits::default()
-            },
+            required_limits: device_limits(max_tex),
             ..Default::default()
         }))
         .map_err(|e| format!("Không tạo được thiết bị GPU: {e}"))?;
@@ -2444,6 +2468,27 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     else        { return vec4(0.0, 0.0, 0.0, 1.0); }
 }
 "#;
+
+#[cfg(test)]
+mod adapter_choice {
+    /// 08/12/2026: an old card on OpenGL offered no compute and iAi refused
+    /// to start; such an adapter is passed over for the next one.
+    #[test]
+    fn an_adapter_without_compute_is_passed_over() {
+        let no_compute = wgpu::Limits::downlevel_webgl2_defaults();
+        assert!(!super::adapter_meets_device_limits(&no_compute));
+    }
+
+    #[test]
+    fn a_full_adapter_is_taken_whatever_its_largest_texture() {
+        let full = wgpu::Limits {
+            max_texture_dimension_2d: 16384,
+            ..wgpu::Limits::default()
+        };
+        assert!(super::adapter_meets_device_limits(&full));
+        assert!(super::adapter_meets_device_limits(&wgpu::Limits::default()));
+    }
+}
 
 #[cfg(test)]
 mod shader_validation {

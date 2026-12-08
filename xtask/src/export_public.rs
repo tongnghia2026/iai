@@ -26,13 +26,8 @@ const PRIVATE: &[&str] = &[
     // Working notes: the plans, what customers' files were tried on.
     "docs/planning/",
     "AGENTS.md",
-    // What is left of models that nothing loads any more, and how the author
-    // converted them; the models in use are in docs/AI_MODELS.md.
-    "models/bisenet/",
-    "models/body-parsing/",
-    "models/iat/",
-    "models/nafnet/",
-    "models/retouch-manifest.json",
+    // How the author converted the models to ONNX (GFPGAN and Real-ESRGAN
+    // among them); the models in use are in docs/AI_MODELS.md.
     "scripts/export_retouch_onnx.py",
     // The private repository's own workflows: releases are built there only.
     ".github/workflows/",
