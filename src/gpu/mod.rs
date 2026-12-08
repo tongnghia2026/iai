@@ -273,6 +273,61 @@ fn adapter_meets_device_limits(allowed: &wgpu::Limits) -> bool {
     device_limits(allowed.max_texture_dimension_2d).check_limits(allowed)
 }
 
+/// How long after its device was made a loss counts as the adapter failing
+/// to run iAi at all, rather than a driver reset after hours of work (after a
+/// heavy AI run, say) that rebuilding on the same adapter gets over.
+const EARLY_LOSS: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The adapters whose device was lost within `EARLY_LOSS` of being made,
+/// one `name|backend` a line. 08/12/2026: a customer's machine with an old
+/// Quadro FX 1800 beside an Intel HD 4600 lost its device on the first frame,
+/// every time; the next start passes such an adapter over (down to WARP).
+fn failed_adapters_path() -> std::path::PathBuf {
+    iai_platform::app_data::dir().join("gpu_failed_adapters.txt")
+}
+
+fn adapter_key(info: &wgpu::AdapterInfo) -> String {
+    format!("{}|{:?}", info.name.trim(), info.backend)
+}
+
+fn failed_adapters() -> Vec<String> {
+    std::fs::read_to_string(failed_adapters_path())
+        .map(|text| parse_failed_adapters(&text))
+        .unwrap_or_default()
+}
+
+fn parse_failed_adapters(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn remember_failed_adapter(key: &str) {
+    let mut keys = failed_adapters();
+    if keys.iter().any(|k| k == key) {
+        return;
+    }
+    keys.push(key.to_string());
+    let path = failed_adapters_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&path, keys.join("\n") + "\n");
+}
+
+/// Which of `found` to take: the first that meets the device's limits and
+/// has not failed before; else the first that meets them; else the first.
+fn pick_adapter(found: &[(wgpu::Limits, String)], failed: &[String]) -> usize {
+    let able = |(limits, _): &(wgpu::Limits, String)| adapter_meets_device_limits(limits);
+    found
+        .iter()
+        .position(|a| able(a) && !failed.contains(&a.1))
+        .or_else(|| found.iter().position(able))
+        .unwrap_or(0)
+}
+
 impl GpuState {
     pub fn new(
         window: Arc<Window>,
@@ -308,11 +363,12 @@ impl GpuState {
             // such a card and iAi refused to start ("max_compute_workgroups_
             // per_dimension ... allowed 0"). Only when nothing better exists
             // is the first one kept, to fail with the device's own error.
-            let first_able = found
+            let described: Vec<(wgpu::Limits, String)> = found
                 .iter()
-                .position(|a| adapter_meets_device_limits(&a.limits()))
-                .unwrap_or(0);
-            let adapter = found.into_iter().nth(first_able);
+                .map(|a| (a.limits(), adapter_key(&a.get_info())))
+                .collect();
+            let chosen = pick_adapter(&described, &failed_adapters());
+            let adapter = found.into_iter().nth(chosen);
             Ok(adapter.map(|adapter| (instance, surface, adapter)))
         };
         let mut picked = open(instance_descriptor())?;
@@ -390,11 +446,17 @@ impl GpuState {
         {
             let flag = std::sync::Arc::clone(&device_lost);
             let wake = std::sync::Arc::clone(&window);
+            let made = std::time::Instant::now();
+            let key = adapter_key(&adapter_info);
             device.set_device_lost_callback(move |reason, msg| {
                 if matches!(reason, wgpu::DeviceLostReason::Destroyed) {
                     return;
                 }
-                crate::log_crash(&format!("wgpu device LOST ({reason:?}): {msg}"));
+                crate::log_crash(&format!("wgpu device LOST ({reason:?}) on {key}: {msg}"));
+                if made.elapsed() < EARLY_LOSS {
+                    crate::log_crash(&format!("{key} is passed over from now on"));
+                    remember_failed_adapter(&key);
+                }
                 flag.store(true, std::sync::atomic::Ordering::SeqCst);
                 wake.request_redraw();
             });
@@ -2487,6 +2549,52 @@ mod adapter_choice {
         };
         assert!(super::adapter_meets_device_limits(&full));
         assert!(super::adapter_meets_device_limits(&wgpu::Limits::default()));
+    }
+
+    fn found() -> Vec<(wgpu::Limits, String)> {
+        vec![
+            (
+                wgpu::Limits::downlevel_webgl2_defaults(),
+                "Quadro FX 1800|Gl".into(),
+            ),
+            (
+                wgpu::Limits::default(),
+                "Intel(R) HD Graphics 4600|Dx12".into(),
+            ),
+            (
+                wgpu::Limits::default(),
+                "Intel(R) HD Graphics 4600|Dx12".into(),
+            ),
+            (
+                wgpu::Limits::default(),
+                "Microsoft Basic Render Driver|Dx12".into(),
+            ),
+        ]
+    }
+
+    /// 08/12/2026: the Intel card lost its device on the first frame; the
+    /// next start takes Windows' software renderer.
+    #[test]
+    fn an_adapter_that_failed_before_is_passed_over() {
+        assert_eq!(super::pick_adapter(&found(), &[]), 1);
+        let failed = vec!["Intel(R) HD Graphics 4600|Dx12".to_string()];
+        assert_eq!(super::pick_adapter(&found(), &failed), 3);
+    }
+
+    #[test]
+    fn when_every_able_adapter_failed_the_first_able_is_still_taken() {
+        let failed: Vec<String> = found().into_iter().map(|(_, k)| k).collect();
+        assert_eq!(super::pick_adapter(&found(), &failed), 1);
+        assert_eq!(super::pick_adapter(&[], &failed), 0);
+    }
+
+    #[test]
+    fn the_failed_list_reads_one_adapter_a_line() {
+        let text = "Intel(R) HD Graphics 4600|Dx12\r\n\n  Quadro|Gl  \n";
+        assert_eq!(
+            super::parse_failed_adapters(text),
+            vec!["Intel(R) HD Graphics 4600|Dx12", "Quadro|Gl"]
+        );
     }
 }
 
