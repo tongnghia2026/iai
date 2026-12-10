@@ -2,6 +2,9 @@
 # mới nhất ở trên; dòng đầu là ngày, mỗi dòng sau là một điểm mới. App hiện khối
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
+10/12/2026
+- Máy có card màn hình đời cũ (ví dụ AMD Radeon HD 6670): sửa lỗi mở ảnh lên chỉ thấy nền ô vuông trong suốt, không thấy ảnh.
+
 08/12/2026
 - Máy có card màn hình đời cũ mà app mở ra là văng: nay mở lại lần nữa thì app tự chuyển sang cách vẽ dự phòng của Windows và chạy được.
 

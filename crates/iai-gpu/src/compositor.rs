@@ -1755,6 +1755,38 @@ impl CompositorState {
         Self::build(device, viewport_w, viewport_h, max_texture_dimension, false)
     }
 
+    /// The compositor `device` can build: [`Self::new`], or where the device
+    /// refuses that one's pipeline, [`Self::without_develop`], with the reason
+    /// it was refused. The Develop chain reads seven storage buffers in the
+    /// fragment stage; OpenGL only promises eight "output resources" (storage
+    /// buffers, images and colour outputs together), and some drivers count
+    /// read-only buffers among them. Seen 10/12/2026 on an AMD Radeon HD 6670
+    /// (OpenGL, error #472): no layer was drawn, only the checkerboard.
+    pub fn for_device(
+        device: &wgpu::Device,
+        viewport_w: u32,
+        viewport_h: u32,
+        max_texture_dimension: u32,
+    ) -> (Self, Option<String>) {
+        // A driver that fails to link the shader is reported as an Internal
+        // error, not a Validation one: the first fix (10/12/2026) watched only
+        // for Validation, and the HD 6670 still drew no layer.
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let full = Self::new(device, viewport_w, viewport_h, max_texture_dimension);
+        let internal = pollster::block_on(internal.pop());
+        let validation = pollster::block_on(validation.pop());
+        match internal.or(validation) {
+            None => (full, None),
+            Some(refused) => {
+                drop(full);
+                let cut =
+                    Self::without_develop(device, viewport_w, viewport_h, max_texture_dimension);
+                (cut, Some(refused.to_string()))
+            }
+        }
+    }
+
     /// Whether this compositor's shader carries the Develop chain. Where it
     /// does not, a Develop preview handed to it is not drawn.
     pub fn develops_on_gpu(&self) -> bool {
@@ -5787,6 +5819,54 @@ mod shader_tests {
                 assert!(!shader.contains(taker), "{label} uses {taker}");
             }
         }
+    }
+
+    /// OpenGL promises only eight "output resources" per pipeline: storage
+    /// buffers, images and colour outputs together, read-only buffers counted
+    /// by some drivers. An AMD Radeon HD 6670 refused the compositor with the
+    /// Develop chain (10/12/2026, error #472) and drew no layer; the one
+    /// without it, which such a device falls back to, must fit.
+    #[test]
+    fn the_compositor_without_develop_fits_opengl_s_eight_output_resources() {
+        use crate::shader_validation::glsl_of;
+        let storage_blocks = |src: &str| {
+            glsl_of(src, naga::ShaderStage::Fragment, "fs_main")
+                .lines()
+                .filter(|line| line.contains(") readonly buffer ") || line.contains(") buffer "))
+                .count()
+        };
+        let colour_outputs = 1;
+        for bytes in [false, true] {
+            let full = super::shader_for_atlas(super::COMPOSITOR_SHADER, bytes);
+            let cut = super::shader_without_develop(&full);
+            assert!(
+                storage_blocks(&full) + colour_outputs > 8,
+                "the full shader no longer needs the fallback"
+            );
+            assert!(storage_blocks(&cut) >= 1, "the count finds the tile maps");
+            assert!(
+                storage_blocks(&cut) + colour_outputs <= 8,
+                "{} storage buffers",
+                storage_blocks(&cut)
+            );
+        }
+    }
+
+    /// A device that takes the full compositor keeps it, Develop chain and
+    /// all; one that refuses it gets the cut one (seen only on an HD 6670).
+    #[test]
+    fn a_device_that_takes_the_full_compositor_keeps_develop() {
+        if std::env::var_os("CI").is_some() {
+            return;
+        }
+        let Some((device, _queue)) = crate::vector::renderer::headless_device() else {
+            eprintln!("no adapter; skipped");
+            return;
+        };
+        let max = device.limits().max_texture_dimension_2d;
+        let (compositor, refused) = super::CompositorState::for_device(&device, 1, 1, max);
+        assert!(refused.is_none(), "refused: {refused:?}");
+        assert!(compositor.develops_on_gpu());
     }
 
     #[test]

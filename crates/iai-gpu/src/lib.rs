@@ -102,6 +102,38 @@ pub mod shader_validation {
         Ok(())
     }
 
+    /// `src` as the GLSL the OpenGL backend builds for `entry`.
+    pub fn glsl_of(src: &str, stage: naga::ShaderStage, entry: &str) -> String {
+        let module = naga::front::wgsl::parse_str(src).expect("parse");
+        let info = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("validate");
+        let options = naga::back::glsl::Options {
+            version: naga::back::glsl::Version::Desktop(430),
+            ..Default::default()
+        };
+        let pipeline_options = naga::back::glsl::PipelineOptions {
+            shader_stage: stage,
+            entry_point: entry.to_string(),
+            multiview: None,
+        };
+        let mut glsl = String::new();
+        naga::back::glsl::Writer::new(
+            &mut glsl,
+            &module,
+            &info,
+            &options,
+            &pipeline_options,
+            naga::proc::BoundsCheckPolicies::default(),
+        )
+        .and_then(|mut writer| writer.write())
+        .expect("GLSL");
+        glsl
+    }
+
     pub fn assert_opengl_takes(label: &str, src: &str) {
         if let Err(why) = translate_to_glsl(src) {
             panic!("{label}: OpenGL cannot take this shader: {why}");

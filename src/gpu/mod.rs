@@ -917,7 +917,18 @@ impl GpuState {
         let compositor = if fxc_compiles {
             compositor::CompositorState::without_develop(&device, 1, 1, max_tex)
         } else {
-            compositor::CompositorState::new(&device, 1, 1, max_tex)
+            let (compositor, refused) =
+                compositor::CompositorState::for_device(&device, 1, 1, max_tex);
+            if let Some(why) = refused {
+                crate::diag::note(
+                    "gpu",
+                    &format!(
+                        "the compositor with the Develop chain was refused, so it \
+                         carries none and Develop previews on the CPU: {why}"
+                    ),
+                );
+            }
+            compositor
         };
         if fxc_compiles {
             crate::diag::note(
