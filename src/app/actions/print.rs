@@ -85,6 +85,8 @@ impl App {
                 } else {
                     format!("Đã gửi lệnh in — còn {waiting} lệnh đang chờ gửi")
                 };
+                // Numbered ID photos kept; sheets of many people saved again.
+                self.after_sheet_printed(job.page_of.doc);
                 if let Some(task) = self.jobs.print_queue.pop_front() {
                     self.start_print_task(task);
                 }

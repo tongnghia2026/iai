@@ -27,7 +27,7 @@ pub fn build(ctx: &egui::Context, data: &UiData, actions: &mut UiActions) {
                     actions.doc.zoom_out = true;
                 }
 
-                let zoom_text = format!("{:.0}%", data.doc.zoom * 100.0);
+                let zoom_text = format!("{:.0}%", data.doc.zoom_display * 100.0);
                 if ui
                     .small_button(&zoom_text)
                     .on_hover_text("Click for 100% (Ctrl+0 = Fit)")

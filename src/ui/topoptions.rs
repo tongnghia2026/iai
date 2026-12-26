@@ -2676,7 +2676,7 @@ fn zoom_options(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
         actions.doc.zoom_100 = true;
     }
     ui.separator();
-    ui.label(format!("{:.0}%", data.doc.zoom * 100.0));
+    ui.label(format!("{:.0}%", data.doc.zoom_display * 100.0));
 }
 
 fn default_options(ui: &mut egui::Ui, data: &UiData) {

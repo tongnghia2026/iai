@@ -49,6 +49,8 @@ enum Stage {
 struct Under {
     title: String,
     results: PathBuf,
+    /// Where the documents the job makes are saved as they come.
+    keep_in: Option<PathBuf>,
     stage: Stage,
     stop: Arc<AtomicBool>,
     rx: Option<Receiver<Msg>>,
@@ -65,6 +67,11 @@ pub(crate) struct QuickTasks {
     /// What a finished job made, held while the person is in the middle of
     /// an edit (a new tab would take the window from under them).
     made: Vec<Document>,
+    /// Where what was made is saved as it comes (ID photos of many people:
+    /// a tab closed by mistake is not the job to do again).
+    made_keep: Option<PathBuf>,
+    /// Walk-in customers' ID photos kept by number.
+    pub(crate) printed: super::id_photo_codes::Printed,
 }
 
 impl QuickTasks {
@@ -303,6 +310,8 @@ fn stage_line(run: &Run) -> String {
 /// What a finished job made.
 fn done_line(task: &QuickTask, run: &Run) -> String {
     match task {
+        // Not a job: the window only finds photos printed.
+        QuickTask::Printed => String::new(),
         QuickTask::ScanCleanup => {
             let n = run.written.len();
             format!("Xong: {n} ảnh đã làm sạch, lưu trong thư mục {RESULTS}.")
@@ -549,6 +558,7 @@ impl App {
                 }
             }),
             preset: q.preset.clone(),
+            printed: self.printed_view(),
         }
     }
 
@@ -575,12 +585,29 @@ impl App {
     pub(crate) fn open_quick_side(&mut self) {
         self.shell.quick.open = true;
         self.shell.quick.skills.stale();
+        self.printed_settings_read();
+        self.printed_day(0);
+    }
+
+    /// What a finished job made, as tabs; saved in the customer's folder
+    /// when the job keeps what it makes.
+    fn adopt_quick_made(&mut self) {
+        let made = std::mem::take(&mut self.shell.quick.made);
+        let keep = self.shell.quick.made_keep.take();
+        let before: std::collections::HashSet<_> =
+            self.docs.documents.iter().map(|d| d.id).collect();
+        self.adopt_documents(made);
+        if let Some(dir) = keep {
+            self.keep_made_sheets(&before, &dir);
+        }
     }
 
     pub(crate) fn quick_intent(&mut self, intent: QuickIntent) {
         match intent {
             QuickIntent::Open => self.open_quick_side(),
             QuickIntent::OpenFor(task) => {
+                self.printed_settings_read();
+                self.printed_day(0);
                 let q = &mut self.shell.quick;
                 q.open = true;
                 q.skills.stale();
@@ -604,6 +631,10 @@ impl App {
                     iai_platform::file_manager::open_folder(&u.results);
                 }
             }
+            QuickIntent::Codes(on) => self.set_id_photo_codes(on),
+            QuickIntent::PrintedQuery(query) => self.printed_query(query),
+            QuickIntent::PrintedDay(n) => self.printed_day(n),
+            QuickIntent::OpenPrinted(code) => self.open_printed(&code),
         }
     }
 
@@ -613,6 +644,7 @@ impl App {
         let read = folder.to_path_buf();
         let write = results.to_path_buf();
         match &form.task {
+            QuickTask::Printed => Err("Việc này không chạy trên thư mục.".to_string()),
             QuickTask::ScanCleanup => {
                 if photos.is_empty() {
                     return Err("Thư mục không có ảnh (JPG, PNG, TIFF…).".to_string());
@@ -702,11 +734,13 @@ impl App {
             return;
         };
         let results = folder.join(RESULTS);
+        let keep_in = matches!(form.task, QuickTask::IdPhotos).then(|| results.clone());
         let title = {
             let what = match &form.task {
                 QuickTask::ScanCleanup => "Làm sạch ảnh chụp giấy tờ".to_string(),
                 QuickTask::IdPhotos => "Ảnh thẻ cho nhiều người".to_string(),
                 QuickTask::IdCards => "Xếp căn cước lên A4".to_string(),
+                QuickTask::Printed => "In lại ảnh thẻ".to_string(),
                 QuickTask::Skill(name) => self
                     .shell
                     .quick
@@ -757,6 +791,7 @@ impl App {
         self.shell.quick.under = Some(Under {
             title,
             results,
+            keep_in,
             stage,
             stop,
             rx,
@@ -784,8 +819,10 @@ impl App {
             q.skills.clear();
         }
         if !q.made.is_empty() && !self.person_mid_edit() {
-            let made = std::mem::take(&mut self.shell.quick.made);
-            self.adopt_documents(made);
+            self.adopt_quick_made();
+        }
+        if self.shell.quick.open {
+            self.refresh_printed();
         }
         let q = &mut self.shell.quick;
         let Some(under) = q.under.as_mut() else {
@@ -823,10 +860,12 @@ impl App {
             Stage::Working(_) => String::new(),
         };
         crate::diag::note("quick", &line);
+        if !ended.docs.is_empty() {
+            q.made_keep = under.keep_in.clone();
+        }
         q.made.extend(ended.docs);
         if !self.person_mid_edit() {
-            let made = std::mem::take(&mut self.shell.quick.made);
-            self.adopt_documents(made);
+            self.adopt_quick_made();
         }
         self.shell.status_msg = line;
         if let Some(w) = &self.win.window {
@@ -996,6 +1035,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         app.shell.quick.under = Some(Under {
             title: "Ảnh thẻ cho nhiều người · khach".to_string(),
+            keep_in: None,
             results: std::env::temp_dir(),
             stage: Stage::Working("Đang làm…".to_string()),
             stop: Arc::new(AtomicBool::new(false)),

@@ -10,6 +10,7 @@ pub mod id_photo;
 pub mod id_photo_batch;
 pub mod id_photo_dress;
 pub mod impose;
+pub mod photo_code;
 pub mod vector_beside;
 pub mod vector_build;
 pub mod vector_check_text;

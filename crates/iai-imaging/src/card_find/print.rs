@@ -166,8 +166,23 @@ pub fn find_by_print(
         .enumerate()
         .filter_map(|(i, pairs)| {
             let (h, n) = ransac(pairs, tol)?;
-            let carried = carry(&h, &prints[i])?;
-            (n >= AGREE && plausible(&carried, prints[i].aspect(), size)).then_some((i, h, n))
+            if n < AGREE {
+                return None;
+            }
+            let fits = |h: &Projective| {
+                carry(h, &prints[i]).is_some_and(|c| plausible(&c, prints[i].aspect(), size))
+            };
+            if fits(&h) {
+                return Some((i, h, n));
+            }
+            // Matches enough, but all of them at one end of the card (a back
+            // is matched about its chip and seal; its other half is the
+            // holder's own): the far corners, carried out from there, may
+            // come out in no shape of a card. The card as a camera sees it
+            // is then laid on the same matches (22/12: a sharp back on a
+            // wooden desk was left out).
+            let (h, n) = as_a_camera_sees(pairs, &h, &prints[i], size, tol)?;
+            (n >= AGREE && fits(&h)).then_some((i, h, n))
         })
         .max_by_key(|&(_, _, n)| n)?;
     let carried = carry(&h, &prints[print])?;
@@ -212,6 +227,23 @@ pub fn find_by_print(
         // None of them: the card's own edges looked for where the print
         // puts them, closely.
         None => {
+            // A free perspective may be a card's shape, just, and its far
+            // corners still well off when the matches lie at one end of it
+            // (see `as_a_camera_sees`): where the two part by more than a
+            // print sits off its place, the one a camera could see is taken;
+            // where they do not, the free one lies closer along the edges.
+            let far = |c: &[(f32, f32); 4]| {
+                c.iter()
+                    .zip(&carried)
+                    .any(|(a, b)| ((a.0 - b.0).hypot(a.1 - b.1) as f64) > wide)
+            };
+            let carried = at_one_end(&seen.pairs[print], &h, &prints[print], tol)
+                .then(|| as_a_camera_sees(&seen.pairs[print], &h, &prints[print], size, tol))
+                .flatten()
+                .filter(|&(_, n)| n * 5 >= agree * 4)
+                .and_then(|(h, _)| carry(&h, &prints[print]))
+                .filter(|c| plausible(c, aspect, size) && far(c))
+                .unwrap_or(carried);
             let c = onto_edges(&seen.full, carried);
             if plausible(&c, aspect, size) {
                 c
@@ -412,6 +444,238 @@ fn ransac(pairs: &[Pair], tol: f64) -> Option<(Projective, usize)> {
         (h, n) = (refit, m);
     }
     Some((h, n))
+}
+
+/// Whether the matches agreeing with `h` cover only a part of `print`, less
+/// than this share of it across or down.
+const COVERED: f64 = 0.6;
+
+fn at_one_end(pairs: &[Pair], h: &Projective, print: &CardPrint, tol: f64) -> bool {
+    let (mut least, mut most) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+    for (a, b) in pairs {
+        if h.map(*a)
+            .is_some_and(|m| (m.0 - b.0).powi(2) + (m.1 - b.1).powi(2) <= tol * tol)
+        {
+            least = (least.0.min(a.0), least.1.min(a.1));
+            most = (most.0.max(a.0), most.1.max(a.1));
+        }
+    }
+    most.0 - least.0 < COVERED * print.w as f64 || most.1 - least.1 < COVERED * print.h as f64
+}
+
+/// Focal lengths started from, in long sides of the photo: phones' own, and
+/// longer for a photo cropped or taken zoomed in; and how far from them the
+/// one that fits best is looked for.
+const FOCALS: [f64; 3] = [0.75, 1.1, 1.8];
+const FOCAL_RANGE: (f64, f64) = (0.5, 4.0);
+/// Tilts of the card started from, in radians, each way about both axes.
+const TILTS: [(f64, f64); 5] = [(0.0, 0.0), (0.4, 0.0), (-0.4, 0.0), (0.0, 0.4), (0.0, -0.4)];
+
+/// The map of `print` onto the photo (of `size`) that the matches agreeing
+/// with `rough` give when the card must be a flat card before a camera
+/// looking through the photo's middle, and how many of `pairs` agree with it.
+/// Seven unknowns (how it is turned, where it is, the lens within a phone's
+/// range) in place of a free perspective's eight: what is matched at one end of the card alone still
+/// says where the other end is.
+fn as_a_camera_sees(
+    pairs: &[Pair],
+    rough: &Projective,
+    print: &CardPrint,
+    size: (f32, f32),
+    tol: f64,
+) -> Option<(Projective, usize)> {
+    let tol2 = tol * tol;
+    // From the card's middle, in half its width; from the photo's middle,
+    // in its long side.
+    let half = print.w as f64 / 2.0;
+    let mid = (half - 0.5, print.h as f64 / 2.0 - 0.5);
+    let long = size.0.max(size.1) as f64;
+    let centre = (size.0 as f64 / 2.0, size.1 as f64 / 2.0);
+    let seen: Vec<Pair> = pairs
+        .iter()
+        .filter(|(a, b)| {
+            rough
+                .map(*a)
+                .is_some_and(|m| (m.0 - b.0).powi(2) + (m.1 - b.1).powi(2) <= tol2)
+        })
+        .map(|(a, b)| {
+            (
+                ((a.0 - mid.0) / half, (a.1 - mid.1) / half),
+                ((b.0 - centre.0) / long, (b.1 - centre.1) / long),
+            )
+        })
+        .collect();
+    let (scale, angle, at) = likeness(&seen)?;
+    let mut best: Option<(f64, Projective)> = None;
+    for focal in FOCALS {
+        let away = focal / scale;
+        for (tilt_x, tilt_y) in TILTS {
+            let start = Pose([
+                tilt_x,
+                tilt_y,
+                angle,
+                at.0 * away / focal,
+                at.1 * away / focal,
+                away,
+                focal,
+            ]);
+            let Some((cost, pose)) = start.settled(&seen) else {
+                continue;
+            };
+            if best.as_ref().is_none_or(|(least, _)| cost < *least) {
+                // Back to the card's pixels and the photo's.
+                let onto = [long, 0.0, centre.0, 0.0, long, centre.1, 0.0, 0.0, 1.0];
+                let from = [
+                    1.0 / half,
+                    0.0,
+                    -mid.0 / half,
+                    0.0,
+                    1.0 / half,
+                    -mid.1 / half,
+                    0.0,
+                    0.0,
+                    1.0,
+                ];
+                let full = mul(&mul(&onto, &pose.plane()), &from);
+                let last = full[8];
+                if last.is_finite() && last.abs() > 1e-12 {
+                    best = Some((cost, Projective(full.map(|v| v / last))));
+                }
+            }
+        }
+    }
+    let (_, h) = best?;
+    let n = agreeing(&h, pairs, tol2);
+    Some((h, n))
+}
+
+/// How much larger, how far turned (radians) and where to the first points
+/// of `pairs` are taken onto the second, no slant: least squares.
+fn likeness(pairs: &[Pair]) -> Option<(f64, f64, (f64, f64))> {
+    let n = pairs.len() as f64;
+    let middle = |of: &dyn Fn(&Pair) -> (f64, f64)| {
+        pairs.iter().fold((0.0, 0.0), |m, p| {
+            let q = of(p);
+            (m.0 + q.0 / n, m.1 + q.1 / n)
+        })
+    };
+    let (a, b) = (middle(&|p| p.0), middle(&|p| p.1));
+    let (mut same, mut cross, mut spread) = (0.0, 0.0, 0.0);
+    for (p, q) in pairs {
+        let (x, y, u, v) = (p.0 - a.0, p.1 - a.1, q.0 - b.0, q.1 - b.1);
+        same += x * u + y * v;
+        cross += x * v - y * u;
+        spread += x * x + y * y;
+    }
+    let scale = same.hypot(cross) / spread;
+    if !scale.is_finite() || scale <= 1e-6 {
+        return None;
+    }
+    let angle = cross.atan2(same);
+    let (sin, cos) = angle.sin_cos();
+    let at = (
+        b.0 - scale * (cos * a.0 - sin * a.1),
+        b.1 - scale * (sin * a.0 + cos * a.1),
+    );
+    Some((scale, angle, at))
+}
+
+/// Where a card is before the camera: turned about the three axes (x, then
+/// y, then z, radians), then moved; and the camera's focal length last.
+#[derive(Clone, Copy, Debug)]
+struct Pose([f64; 7]);
+
+impl Pose {
+    /// The map of the card's plane onto the photo.
+    fn plane(&self) -> [f64; 9] {
+        let [x, y, z, tx, ty, tz, focal] = self.0;
+        let ((sx, cx), (sy, cy), (sz, cz)) = (x.sin_cos(), y.sin_cos(), z.sin_cos());
+        [
+            focal * cz * cy,
+            focal * (cz * sy * sx - sz * cx),
+            focal * tx,
+            focal * sz * cy,
+            focal * (sz * sy * sx + cz * cx),
+            focal * ty,
+            -sy,
+            cy * sx,
+            tz,
+        ]
+    }
+
+    /// How far off each of `pairs` it is, across and down.
+    fn off(&self, pairs: &[Pair]) -> Option<Vec<f64>> {
+        let h = Projective(self.plane());
+        let mut out = Vec::with_capacity(pairs.len() * 2);
+        for (a, b) in pairs {
+            let m = h.map(*a)?;
+            out.extend([m.0 - b.0, m.1 - b.1]);
+        }
+        Some(out)
+    }
+
+    /// Moved until it fits `pairs` best (Levenberg and Marquardt), and the
+    /// sum of the squares it is off by.
+    fn settled(self, pairs: &[Pair]) -> Option<(f64, Self)> {
+        const STEP: f64 = 1e-6;
+        let squares = |off: &[f64]| off.iter().map(|v| v * v).sum::<f64>();
+        let mut pose = self;
+        let mut off = pose.off(pairs)?;
+        let mut cost = squares(&off);
+        let mut damp = 1e-3;
+        for _ in 0..60 {
+            let mut slopes: Vec<Vec<f64>> = Vec::with_capacity(7);
+            for k in 0..7 {
+                let mut moved = pose;
+                moved.0[k] += STEP;
+                let there = moved.off(pairs)?;
+                slopes.push(
+                    there
+                        .iter()
+                        .zip(&off)
+                        .map(|(b, a)| (b - a) / STEP)
+                        .collect(),
+                );
+            }
+            // Seven equations, and one that says nothing to fill `solve`'s eight.
+            let mut m = [[0.0f64; 9]; 8];
+            m[7][7] = 1.0;
+            for i in 0..7 {
+                for j in 0..7 {
+                    m[i][j] = slopes[i].iter().zip(&slopes[j]).map(|(a, b)| a * b).sum();
+                }
+                m[i][i] *= 1.0 + damp;
+                m[i][8] = -slopes[i].iter().zip(&off).map(|(a, b)| a * b).sum::<f64>();
+            }
+            let Some(step) = solve(m) else {
+                break;
+            };
+            let mut next = pose;
+            for (v, d) in next.0.iter_mut().zip(step) {
+                *v += d;
+            }
+            next.0[6] = next.0[6].clamp(FOCAL_RANGE.0, FOCAL_RANGE.1);
+            let there = (next.0[5] > 0.0).then(|| next.off(pairs)).flatten();
+            match there {
+                Some(there) if squares(&there) < cost => {
+                    let less = squares(&there);
+                    let settled = cost - less < cost * 1e-6;
+                    (pose, off, cost) = (next, there, less);
+                    damp = (damp * 0.3).max(1e-9);
+                    if settled {
+                        break;
+                    }
+                }
+                _ => {
+                    damp *= 8.0;
+                    if damp > 1e6 {
+                        break;
+                    }
+                }
+            }
+        }
+        cost.is_finite().then_some((cost, pose))
+    }
 }
 
 /// Whether no three of four points are nearly in a line.

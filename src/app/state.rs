@@ -1728,6 +1728,7 @@ impl App {
         self.refresh_printer_list();
         self.note_build_started();
         crate::update::check_at_startup();
+        crate::app::ext_files::refresh_at_startup();
         crate::author_news::load_at_startup();
         // The author's list of models, and a first look through the model
         // folders, both in the background.

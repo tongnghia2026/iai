@@ -130,7 +130,7 @@ function trackJob(id, tabId) {
   const timer = setTimeout(() => {
     failWs(id, "Het thoi gian cho Gemini phan hoi - da huy lenh");
     clearJob(id);
-  }, 240000);
+  }, 420000);
   pendingJobs.set(id, { tabId, timer });
 }
 
@@ -162,14 +162,10 @@ function jobTabId(id, sender) {
 }
 
 async function focusTab(tabId) {
-  // Make the tab active in its window and, via CDP, emulate focus + keep it
-  // "active" (unthrottled) — but DO NOT raise/focus the OS window. A minimized or
-  // hidden Chrome otherwise throttles the tab and its clipboard/paste needs focus,
-  // which is why paste/prompt/send were slow or failed unless the user hovered the
-  // taskbar thumbnail. This keeps the browser out of sight yet fully responsive.
-  try {
-    await chrome.tabs.update(tabId, { active: true });
-  } catch (e) {}
+  // Via CDP, make the page believe it is focused and visible, and keep it
+  // unthrottled, so paste, typing, clicks and wheel events work in a background
+  // tab. Never activate the tab (chrome.tabs.update): this runs all through a
+  // job, and the user must be able to stay on another tab meanwhile.
   await withDebugger(tabId, async (target) => {
     try {
       await chrome.debugger.sendCommand(target, "Emulation.setFocusEmulationEnabled", {
@@ -327,9 +323,7 @@ async function realClickNoFocus(tabId, x, y) {
 }
 
 async function realScroll(tabId, x, y) {
-  // Wheel input is only reliably delivered to the page when its tab is active.
-  // The edit workflow already owns this tab, so re-assert focus before each
-  // scrolling burst in case the browser moved focus while generation ran.
+  // Wheel input needs the emulated focus; re-assert it before each burst.
   await focusTab(tabId);
   await withDebugger(tabId, async (target) => {
     // A trusted wheel event is routed by Chromium to the actual scroll container

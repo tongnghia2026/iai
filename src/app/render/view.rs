@@ -12,6 +12,20 @@ impl App {
         22.0 + if has_tabs { 42.0 } else { 0.0 }
     }
 
+    /// The chrome around the canvas (top, bottom, left, right) in physical
+    /// pixels. The sizes are egui points; on a 125 % display a point is 1.25
+    /// pixels, and taking them as pixels put the fitted page under the panels.
+    fn chrome_px(&self, win: &winit::window::Window) -> (f32, f32, f32, f32) {
+        let s = win.scale_factor() as f32;
+        let ruler_size = if self.shell.ui.show_rulers { 20.0 } else { 0.0 };
+        (
+            (28.0 + 26.0 + 32.0 + ruler_size) * s,
+            self.bottom_chrome_h() * s,
+            (self.shell.toolbar_w + ruler_size) * s,
+            self.shell.panel_r_w * s,
+        )
+    }
+
     pub fn fit_canvas_to_screen(&mut self) {
         self.fit_canvas_with_max_zoom(64.0);
     }
@@ -25,17 +39,13 @@ impl App {
     fn fit_canvas_with_max_zoom(&mut self, max_zoom: f32) {
         if let Some(win) = &self.win.window {
             let sz = win.inner_size();
-            let ruler_size = if self.shell.ui.show_rulers { 20.0 } else { 0.0 };
-            let top_ui = 28.0 + 26.0 + 32.0 + ruler_size;
-            let bottom_ui = self.bottom_chrome_h();
-            let left_ui = self.shell.toolbar_w + ruler_size;
-            let right_ui = self.shell.panel_r_w;
+            let (top_ui, bottom_ui, left_ui, right_ui) = self.chrome_px(win);
 
             let sw = sz.width as f32 - left_ui - right_ui;
             let sh = sz.height as f32 - top_ui - bottom_ui;
             let cw = self.docs.active().canvas.width as f32;
             let ch = self.docs.active().canvas.height as f32;
-            let padding = 24.0;
+            let padding = 24.0 * win.scale_factor() as f32;
             let zoom_x = (sw - padding * 2.0) / cw;
             let zoom_y = (sh - padding * 2.0) / ch;
             self.edit.view.zoom = zoom_x.min(zoom_y).clamp(0.01, max_zoom);
@@ -49,11 +59,7 @@ impl App {
     pub fn constrain_pan(&mut self) {
         if let Some(win) = &self.win.window {
             let sz = win.inner_size();
-            let ruler_size = if self.shell.ui.show_rulers { 20.0 } else { 0.0 };
-            let top_ui = 28.0 + 26.0 + 32.0 + ruler_size;
-            let bottom_ui = self.bottom_chrome_h();
-            let left_ui = self.shell.toolbar_w + ruler_size;
-            let right_ui = self.shell.panel_r_w;
+            let (top_ui, bottom_ui, left_ui, right_ui) = self.chrome_px(win);
 
             let view_w = sz.width as f32 - left_ui - right_ui;
             let view_h = sz.height as f32 - top_ui - bottom_ui;

@@ -2,6 +2,21 @@
 # mới nhất ở trên; dòng đầu là ngày, mỗi dòng sau là một điểm mới. App hiện khối
 # đầu tiên ở lần mở đầu tiên sau khi cập nhật.
 
+26/12/2026
+- Làm ảnh bằng Gemini trên trình duyệt: Gemini đổi giao diện khiến ảnh làm xong không tự về iAi, nay đã chạy lại và lấy đúng ảnh gốc. iAi tự thay file tiện ích iAi Bridge nằm cạnh app; bạn chỉ cần đóng hẳn trình duyệt rồi mở lại (hoặc bấm nút tải lại ở trang tiện ích của Chrome).
+- Gemini trả lời mà không vẽ ảnh thì app báo ngay, không phải ngồi chờ.
+- Trong lúc Gemini hoặc ChatGPT làm ảnh, trình duyệt không còn tự nhảy về thẻ đó: cứ mở thẻ khác làm việc bình thường.
+- ChatGPT cũng đổi giao diện khiến iAi có lúc nhận nhầm chính ảnh vừa gửi đi: đã sửa.
+
+22/12/2026
+- Ảnh thẻ khách lẻ có mã số để in lại: bật trong «Việc nhanh» ▸ «In lại ảnh thẻ khách lẻ». Mỗi khách một mã in nhỏ ở góc một tấm; in xong ảnh tự được lưu. Khách quay lại thì gõ mã, hoặc xem ảnh theo ngày, là mở lại được ngay.
+- «Ảnh thẻ cho nhiều người» nay tự lưu tờ ảnh thẻ vào thư mục kết quả của khách ngay khi làm xong và sau khi in: lỡ đóng tab không phải làm lại từ đầu.
+- Xếp căn cước: mặt sau thẻ chụp nghiêng trên mặt bàn vân gỗ, dù rất rõ nét, nay không còn bị bỏ qua.
+
+19/12/2026
+- Máy đặt Windows phóng to chữ 125% hoặc 150%: sửa lỗi khung trang, thước kẻ và các đường gióng bị lệch khỏi ảnh; ảnh mở ra nay vừa khung, không bị panel che.
+- Bấm vào ảnh cũ ở màn hình chào mà ảnh đã bị xóa hoặc chuyển chỗ: app báo rõ và bỏ ảnh đó khỏi danh sách.
+
 10/12/2026
 - Máy có card màn hình đời cũ (ví dụ AMD Radeon HD 6670): sửa lỗi mở ảnh lên chỉ thấy nền ô vuông trong suốt, không thấy ảnh.
 

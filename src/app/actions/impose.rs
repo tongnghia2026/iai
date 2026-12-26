@@ -95,12 +95,16 @@ impl App {
             self.shell.status_msg = "Hãy mở ảnh đã crop trước".to_string();
             return;
         }
-        let args = json!({
+        let mut args = json!({
             "source": {"kind": "document"},
             "sheet": sheet_args(sheet, options),
             "gapPx": options.gap.min(240),
             "cutMarkPx": options.line_px(),
         });
+        // A walk-in customer's number, when numbers are on.
+        if let Some(code) = self.id_photo_code_for_sheet() {
+            args["code"] = json!(code);
+        }
         self.start_command("print.impose_sheet", args);
     }
 }

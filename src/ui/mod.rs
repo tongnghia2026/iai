@@ -3250,8 +3250,8 @@ fn draw_clone_source_hints(ctx: &mut egui::Ui, data: &UiData, canvas_viewport: e
                 ctx,
                 canvas_viewport,
                 egui::pos2(
-                    (sx * data.doc.zoom + data.doc.offset_x) / ctx.pixels_per_point(),
-                    (sy * data.doc.zoom + data.doc.offset_y) / ctx.pixels_per_point(),
+                    sx * data.doc.zoom + data.doc.offset_x,
+                    sy * data.doc.zoom + data.doc.offset_y,
                 ),
             );
         }
@@ -4068,8 +4068,7 @@ fn draw_text_editing_overlay(
     }
     if data.tool.text_editing {
         let (mx, my) = data.tool.text_overlay_pos;
-        let screen_font =
-            (data.tool.text_font_px * zoom / ctx.pixels_per_point()).clamp(6.0, 800.0);
+        let screen_font = (data.tool.text_font_px * zoom).clamp(6.0, 800.0);
         let family_name = data.tool.text_font_family.egui_family_name();
         // Must key off what egui actually has installed (fonts register on
         // demand) — an unregistered FontFamily::Name panics inside egui.
@@ -4155,7 +4154,7 @@ fn draw_text_editing_overlay(
                 actions.tool.text_frame = Some(TextFrameAsk::Kern { at, delta: 1.0 });
             }
         }
-        let text_scale = (zoom / ctx.pixels_per_point()).max(0.001);
+        let text_scale = zoom.max(0.001);
         let text_origin = egui::pos2(mx, my);
         // Text on a path draws from its box's corner, off the anchor (the
         // caret and clicks stay in the anchor's space).
@@ -4178,22 +4177,23 @@ fn draw_text_editing_overlay(
                 path_offset.0 as f32 * text_scale,
                 path_offset.1 as f32 * text_scale,
             );
-        let preview_image = match text_preview_texture(ctx, &preview_td, zoom) {
-            Some((texture, w, h)) => {
-                let corners = text_preview_corners(
-                    preview_origin,
-                    w,
-                    h,
-                    text_scale,
-                    data.tool.text_rotation_deg,
-                    data.tool.text_flip_x,
-                    data.tool.text_flip_y,
-                );
-                let bounds = text_preview_bounds(&corners);
-                Some((texture.id(), w, h, corners, bounds))
-            }
-            _ => None,
-        };
+        let preview_image =
+            match text_preview_texture(ctx, &preview_td, zoom * ctx.pixels_per_point()) {
+                Some((texture, w, h)) => {
+                    let corners = text_preview_corners(
+                        preview_origin,
+                        w,
+                        h,
+                        text_scale,
+                        data.tool.text_rotation_deg,
+                        data.tool.text_flip_x,
+                        data.tool.text_flip_y,
+                    );
+                    let bounds = text_preview_bounds(&corners);
+                    Some((texture.id(), w, h, corners, bounds))
+                }
+                _ => None,
+            };
         let preview_drawn = preview_image.is_some();
         let edit_width = preview_image
             .as_ref()
@@ -4988,14 +4988,13 @@ fn paint_clone_source_thumbnail(
         return;
     }
 
-    // View zoom / offset are in physical pixels; egui paints in points.
-    let ppp = ctx.pixels_per_point();
+    // `data.doc` zoom / offset are already in points (see `UiData`).
     let zoom = data.doc.zoom;
     let min = egui::pos2(
-        (preview.canvas_x0 as f32 * zoom + data.doc.offset_x) / ppp,
-        (preview.canvas_y0 as f32 * zoom + data.doc.offset_y) / ppp,
+        preview.canvas_x0 as f32 * zoom + data.doc.offset_x,
+        preview.canvas_y0 as f32 * zoom + data.doc.offset_y,
     );
-    let texel = preview.texel as f32 * zoom / ppp;
+    let texel = preview.texel as f32 * zoom;
     let rect = egui::Rect::from_min_size(
         min,
         egui::vec2(preview.width as f32 * texel, preview.height as f32 * texel),

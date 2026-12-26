@@ -148,8 +148,17 @@ impl App {
             if path.exists() {
                 self.start_load_paths(vec![path]);
             } else {
-                self.shell.status_msg =
-                    format!("Recent file not found: {}", path.to_string_lossy());
+                // Moved, renamed or deleted since it was opened: a card that
+                // does nothing when clicked left a customer clicking it again
+                // and again (19/12/2026). Take it off the list and say why.
+                self.lib.catalog.forget(&path);
+                if !cfg!(test) {
+                    self.lib.catalog.save();
+                }
+                self.shell.status_msg = format!(
+                    "Ảnh không còn ở chỗ cũ (đã xóa, đổi tên hoặc chuyển thư mục): {}",
+                    path.to_string_lossy()
+                );
                 if let Some(w) = &self.win.window {
                     w.request_redraw();
                 }

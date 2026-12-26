@@ -905,6 +905,14 @@ pub enum QuickIntent {
     Stop,
     /// Show the results' folder.
     OpenResults,
+    /// Walk-in customers' ID photos numbered (true) or not.
+    Codes(bool),
+    /// The number (or part of it) looked for among the ID photos printed.
+    PrintedQuery(String),
+    /// The ID photos printed of another day: so many days on, or today (0).
+    PrintedDay(i64),
+    /// Open the photo kept under this number, to lay it out again.
+    OpenPrinted(String),
 }
 
 /// How a Library grid click changes the selection.

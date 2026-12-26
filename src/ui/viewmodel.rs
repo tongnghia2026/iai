@@ -61,7 +61,11 @@ pub struct DocumentViewModel {
     pub export_pdf_marks: crate::core::print::PrintMarks,
     /// Named RGB/CMYK process colours stored in this document.
     pub swatches: std::sync::Arc<Vec<crate::core::palette::DocumentSwatch>>,
+    /// View zoom in egui points per canvas pixel (the drawing scale).
     pub zoom: f32,
+    /// View zoom in screen pixels per canvas pixel, as the person reads it (%).
+    pub zoom_display: f32,
+    /// View offset in egui points.
     pub offset_x: f32,
     pub offset_y: f32,
     pub undo_count: usize,
@@ -1019,6 +1023,9 @@ pub enum QuickTask {
     /// Every ID card photo in the folder laid flat on A4, each front beside
     /// its back by the number both carry, in one tab.
     IdCards,
+    /// A walk-in customer's ID photo printed before, found by its number
+    /// (or the day's faces) to lay out again.
+    Printed,
     /// A saved skill that runs on a folder (its name).
     Skill(String),
 }
@@ -1105,6 +1112,32 @@ pub struct QuickView {
     /// A job to show chosen, asked for elsewhere, counted so that the
     /// window takes it once.
     pub preset: Option<(u64, QuickTask)>,
+    /// Walk-in customers' ID photos kept by number.
+    pub printed: PrintedView,
+}
+
+/// "In lại ảnh thẻ khách lẻ" as the window shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PrintedView {
+    /// Numbers given to walk-in customers.
+    pub on: bool,
+    /// Where the photos printed are kept.
+    pub folder: String,
+    /// The day listed, as the person reads it.
+    pub day: String,
+    pub today: bool,
+    pub query: String,
+    pub items: Vec<PrintedItem>,
+    /// What to say when none is listed.
+    pub note: String,
+}
+
+/// One customer's ID photo printed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PrintedItem {
+    pub code: String,
+    /// The print, to know the customer by.
+    pub picture: Option<(egui::TextureId, egui::Vec2)>,
 }
 
 /// One saved skill as the agent dialog lists it.
@@ -1282,6 +1315,7 @@ impl Default for UiData {
                 export_pdf_marks: crate::core::print::PrintMarks::none(),
                 swatches: std::sync::Arc::new(Vec::new()),
                 zoom: 1.0,
+                zoom_display: 1.0,
                 offset_x: 0.0,
                 offset_y: 0.0,
                 undo_count: 0,

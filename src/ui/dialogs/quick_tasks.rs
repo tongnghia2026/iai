@@ -21,6 +21,9 @@ const FAIL_RED: egui::Color32 = egui::Color32::from_rgb(200, 60, 60);
 pub(crate) const QUICK_SCAN: &str = "Làm sạch ảnh chụp giấy tờ";
 pub(crate) const QUICK_IDS: &str = "Ảnh thẻ cho nhiều người";
 pub(crate) const QUICK_CARDS: &str = "Xếp căn cước lên A4 (tự ghép mặt trước – sau)";
+pub(crate) const QUICK_PRINTED: &str = "In lại ảnh thẻ khách lẻ (tìm theo mã)";
+/// How wide a customer's print is shown in the list.
+const PRINTED_THUMB_W: f32 = 64.0;
 
 /// The ID photo sizes a job can ask for: the command's name, the label.
 pub(super) const ID_PHOTO_SIZES: &[(&str, &str)] = &[
@@ -205,6 +208,137 @@ fn folder_row(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
     });
 }
 
+/// "In lại ảnh thẻ khách lẻ": numbers on or off, and the customers
+/// printed, found by number or by day, a click opening one's photo.
+fn printed_body(ui: &mut egui::Ui, view: &crate::ui::PrintedView, actions: &mut UiActions) {
+    let mut on = view.on;
+    if ui
+        .checkbox(&mut on, "Đánh mã cho ảnh thẻ khách lẻ")
+        .on_hover_text("Khi «Xếp ảnh in»: in số nhỏ ở góc 1 tấm, in xong tự lưu ảnh theo số")
+        .changed()
+    {
+        actions.chrome.quick = Some(QuickIntent::Codes(on));
+    }
+    ui.label(
+        egui::RichText::new(
+            "Mỗi khách lẻ một mã (vd 261221-007 = ngày 21/12/26, khách thứ 7), in nhỏ ở góc \
+             tấm cuối. In xong ảnh tự lưu theo mã. Ảnh thẻ hàng loạt không đánh mã.",
+        )
+        .small()
+        .weak(),
+    );
+    if !view.folder.is_empty() {
+        ui.label(
+            egui::RichText::new(format!("Lưu ở: {}", view.folder))
+                .small()
+                .weak(),
+        );
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label("Mã");
+        let mut query = view.query.clone();
+        let edit = egui::TextEdit::singleline(&mut query)
+            .hint_text("vd 7 = khách thứ 7 của ngày")
+            .desired_width(150.0);
+        if ui.add(edit).changed() {
+            actions.chrome.quick = Some(QuickIntent::PrintedQuery(query));
+        }
+    });
+    ui.horizontal(|ui| {
+        if ui
+            .button(ph::CARET_LEFT)
+            .on_hover_text("Ngày trước")
+            .clicked()
+        {
+            actions.chrome.quick = Some(QuickIntent::PrintedDay(-1));
+        }
+        ui.label(egui::RichText::new(format!("Ngày {}", view.day)).strong());
+        if ui
+            .add_enabled(!view.today, egui::Button::new(ph::CARET_RIGHT))
+            .on_hover_text("Ngày sau")
+            .clicked()
+        {
+            actions.chrome.quick = Some(QuickIntent::PrintedDay(1));
+        }
+        if !view.today && ui.button("Hôm nay").clicked() {
+            actions.chrome.quick = Some(QuickIntent::PrintedDay(0));
+        }
+    });
+    ui.add_space(4.0);
+    if view.items.is_empty() {
+        ui.label(egui::RichText::new(&view.note).weak());
+        return;
+    }
+    // As tall as its rows (a print is about 4:3 tall), at most 280 points:
+    // a scroll area does not learn the height of wrapped rows by itself.
+    let gap = ui.spacing().item_spacing;
+    let per_row = ((ui.available_width() + gap.x) / (PRINTED_THUMB_W + gap.x))
+        .floor()
+        .max(1.0);
+    let rows = (view.items.len() as f32 / per_row).ceil();
+    let row_h = PRINTED_THUMB_W * 4.0 / 3.0 + 16.0 + gap.y;
+    let height = (rows * row_h).min(280.0);
+    egui::ScrollArea::vertical()
+        .id_salt("printed_list")
+        .min_scrolled_height(height)
+        .max_height(height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for item in &view.items {
+                    let tall = item
+                        .picture
+                        .map_or(PRINTED_THUMB_W * 4.0 / 3.0, |(_, size)| {
+                            PRINTED_THUMB_W * size.y / size.x.max(1.0)
+                        });
+                    // The print, its number below it: one thing to click.
+                    let (rect, response) = ui.allocate_exact_size(
+                        egui::vec2(PRINTED_THUMB_W, tall + 16.0),
+                        egui::Sense::click(),
+                    );
+                    let picture =
+                        egui::Rect::from_min_size(rect.min, egui::vec2(PRINTED_THUMB_W, tall));
+                    let painter = ui.painter();
+                    match item.picture {
+                        Some((texture, _)) => painter.image(
+                            texture,
+                            picture,
+                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                            egui::Color32::WHITE,
+                        ),
+                        None => {
+                            painter.rect_filled(picture, 2.0, ui.visuals().widgets.inactive.bg_fill)
+                        }
+                    };
+                    painter.text(
+                        egui::pos2(rect.center().x, picture.bottom() + 2.0),
+                        egui::Align2::CENTER_TOP,
+                        &item.code,
+                        egui::FontId::proportional(11.0),
+                        ui.visuals().text_color(),
+                    );
+                    if response.hovered() {
+                        painter.rect_stroke(
+                            rect,
+                            2.0,
+                            ui.visuals().selection.stroke,
+                            egui::StrokeKind::Outside,
+                        );
+                    }
+                    if response.on_hover_text("Mở ảnh này").clicked() {
+                        actions.chrome.quick = Some(QuickIntent::OpenPrinted(item.code.clone()));
+                    }
+                }
+            });
+        });
+    ui.label(
+        egui::RichText::new("Bấm vào ảnh để mở, rồi «Xếp ảnh in» như thường: tờ in giữ mã cũ.")
+            .small()
+            .weak(),
+    );
+}
+
 /// "Người làm": the job iAi does by itself.
 fn quick_body(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
     let ctx = ui.ctx().clone();
@@ -220,7 +354,9 @@ fn quick_body(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
         ctx.data_mut(|d| d.insert_temp(preset_id(), n));
     }
     let offered = |task: &QuickTask| match task {
-        QuickTask::ScanCleanup | QuickTask::IdPhotos | QuickTask::IdCards => true,
+        QuickTask::ScanCleanup | QuickTask::IdPhotos | QuickTask::IdCards | QuickTask::Printed => {
+            true
+        }
         QuickTask::Skill(name) => view.skills.iter().any(|s| &s.name == name),
     };
     if !offered(&form.task) {
@@ -257,6 +393,7 @@ fn quick_body(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
                 ui.radio_value(&mut form.task, QuickTask::ScanCleanup, QUICK_SCAN);
                 ui.radio_value(&mut form.task, QuickTask::IdPhotos, QUICK_IDS);
                 ui.radio_value(&mut form.task, QuickTask::IdCards, QUICK_CARDS);
+                ui.radio_value(&mut form.task, QuickTask::Printed, QUICK_PRINTED);
                 if !view.skills.is_empty() {
                     ui.add_space(2.0);
                     ui.label(egui::RichText::new("Kỹ năng đã lưu").small().weak());
@@ -341,6 +478,7 @@ fn quick_body(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
                             .weak(),
                         );
                     }
+                    QuickTask::Printed => printed_body(ui, &view.printed, actions),
                     QuickTask::Skill(name) => {
                         if let Some(s) = view.skills.iter().find(|s| &s.name == name)
                             && !s.description.trim().is_empty()
@@ -349,6 +487,9 @@ fn quick_body(ui: &mut egui::Ui, data: &UiData, actions: &mut UiActions) {
                         }
                         skill_fields(ui, &mut form.fields);
                     }
+                }
+                if form.task == QuickTask::Printed {
+                    return;
                 }
                 ui.add_space(4.0);
                 let note = match form.task {
@@ -415,6 +556,45 @@ mod tests {
         let mut data = UiData::default();
         data.chrome.quick = view;
         Stage::on(data, egui::vec2(1000.0, 800.0), alone)
+    }
+
+    /// "In lại ảnh thẻ khách lẻ": the switch, the day's customers, a click
+    /// opening one; no "Làm", the job runs on no folder.
+    #[test]
+    fn printed_id_photos_are_listed_and_opened_by_a_click() {
+        use crate::ui::{PrintedItem, PrintedView};
+        let shown = staged(QuickView {
+            open: true,
+            preset: Some((1, QuickTask::Printed)),
+            printed: PrintedView {
+                on: true,
+                folder: r"D:\TiemIn\ANH-THE".to_string(),
+                day: "21/12/2026".to_string(),
+                today: true,
+                items: vec![PrintedItem {
+                    code: "261221-007".to_string(),
+                    picture: None,
+                }],
+                ..PrintedView::default()
+            },
+            ..QuickView::default()
+        });
+        assert!(shown.says("Đánh mã cho ảnh thẻ khách lẻ"));
+        assert!(shown.says("Ngày 21/12/2026"));
+        assert!(!shown.says("Hôm nay"));
+        assert!(!shown.says(&format!("{}  Làm", ph::LIGHTNING)));
+        assert_eq!(
+            shown.click("261221-007").0.chrome.quick,
+            Some(QuickIntent::OpenPrinted("261221-007".to_string()))
+        );
+        assert_eq!(
+            shown.click("Đánh mã cho ảnh thẻ khách lẻ").0.chrome.quick,
+            Some(QuickIntent::Codes(false))
+        );
+        assert_eq!(
+            shown.click(ph::CARET_LEFT).0.chrome.quick,
+            Some(QuickIntent::PrintedDay(-1))
+        );
     }
 
     /// The whole window: two tabs, the folder below them, one close.

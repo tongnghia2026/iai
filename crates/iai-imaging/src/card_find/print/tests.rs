@@ -212,3 +212,66 @@ fn corners_found_by_the_edges_are_put_the_way_the_card_reads() {
     let found = upright(&rgba, 1000, 1300, lying, &[print_of_card()]).expect("the card");
     assert_eq!(found.corners, reads);
 }
+
+#[test]
+fn a_card_matched_at_one_end_alone_is_carried_whole_as_a_camera_sees_it() {
+    let print = print_of_card();
+    let size = (1920.0f32, 2560.0f32);
+    let half = CARD_W as f64 / 2.0;
+    const TIMES: u32 = 24;
+    // Phones' lenses, between those started from too: a lens held to one of
+    // a few put the far corners 35 to 50 pixels off.
+    for focal in [0.7, 0.8, 1.0, 1.5] {
+        let away = 1.7 * focal / 0.75;
+        let plane = Projective(Pose([0.45, -0.12, 0.03, 0.0, 0.02, away, focal]).plane());
+        let onto = |p: (f64, f64)| {
+            let flat = (
+                (p.0 - half + 0.5) / half,
+                (p.1 - CARD_H as f64 / 2.0 + 0.5) / half,
+            );
+            let m = plane.map(flat).expect("a point");
+            (m.0 * 2560.0 + 960.0, m.1 * 2560.0 + 1280.0)
+        };
+        let worst = |h: &Projective| {
+            print
+                .corners()
+                .iter()
+                .map(|&p| {
+                    let (a, b) = (h.map(p).expect("a corner"), onto(p));
+                    (a.0 - b.0).hypot(a.1 - b.1)
+                })
+                .fold(0.0, f64::max)
+        };
+        // Matches in its left two fifths only, each up to `off` pixels off.
+        let pairs = |time: u32, off: f64| -> Vec<Pair> {
+            let at = time * 1000;
+            let by = |n: u32| (noise(at + n) as f64 - 0.5) * 2.0 * off;
+            (0..40u32)
+                .map(|i| {
+                    let p = (
+                        (0.04 + 0.4 * noise(at + 3 * i) as f64) * CARD_W as f64,
+                        (0.1 + 0.75 * noise(at + 3 * i + 1) as f64) * CARD_H as f64,
+                    );
+                    let q = onto(p);
+                    (p, (q.0 + by(i + 500), q.1 + by(i + 900)))
+                })
+                .collect()
+        };
+        let both = |pairs: &[Pair]| {
+            let (free, _) = ransac(pairs, 8.0).expect("a map");
+            let (seen, n) = as_a_camera_sees(pairs, &free, &print, size, 8.0).expect("a pose");
+            assert!(n >= 36, "{n}");
+            (worst(&free), worst(&seen))
+        };
+        let (_, exact) = both(&pairs(0, 0.0));
+        assert!(exact < 1.0, "lens {focal}: {exact} off");
+        // Over many times: any one time the free perspective may be lucky.
+        let (mut free, mut seen) = (0.0, 0.0);
+        for time in 0..TIMES {
+            let (a, b) = both(&pairs(time, 4.5));
+            free += a / TIMES as f64;
+            seen += b / TIMES as f64;
+        }
+        assert!(seen < free, "lens {focal}: {seen} against {free}");
+    }
+}

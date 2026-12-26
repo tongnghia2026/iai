@@ -87,6 +87,11 @@ impl Catalog {
         self.entries.truncate(MAX_RECENT);
     }
 
+    /// Drop `path` from the list: the file is no longer where it was opened.
+    pub fn forget(&mut self, path: &Path) {
+        self.entries.retain(|e| e.path.as_path() != path);
+    }
+
     pub fn recent(&self) -> &[RecentEntry] {
         &self.entries
     }

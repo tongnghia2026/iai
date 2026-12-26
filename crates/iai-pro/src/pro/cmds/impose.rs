@@ -165,6 +165,19 @@ pub(super) fn stamp(
     options: SheetOptions,
     rotated: bool,
 ) -> Stamp {
+    stamp_marked(photo, kind, on_white, options, rotated, None)
+}
+
+/// [`stamp`], with a customer's number printed in the photo's bottom-right
+/// corner (see [`super::photo_code`]), before it is turned.
+pub(super) fn stamp_marked(
+    photo: image::RgbaImage,
+    kind: PhotoKind,
+    on_white: Option<bool>,
+    options: SheetOptions,
+    rotated: bool,
+    code: Option<&str>,
+) -> Stamp {
     let (src_w, src_h) = photo.dimensions();
     let (cell_w, cell_h) = kind.cell_px();
     let src_ratio = src_w as f32 / src_h as f32;
@@ -195,6 +208,9 @@ pub(super) fn stamp(
     };
     let mut rgba = img.into_raw();
     let (mut w, mut h, mut pad) = (cell_w, cell_h, 0);
+    if let Some(code) = code {
+        super::photo_code::draw(&mut rgba, w, h, SHEET_DPI, code);
+    }
     if on_white.unwrap_or_else(|| imposition::rim_is_white(&rgba, w, h)) {
         // The marks lie in the cutting gap, clear of the photo, when the gap
         // has room for those of two photos.
@@ -431,6 +447,12 @@ pub struct ImposeParams {
     #[serde(default = "one")]
     #[schemars(range(min = 1, max = 6))]
     pub cut_mark_px: u32,
+    /// A walk-in customer's number (`yymmdd-nnn`), printed small in a corner
+    /// of ONE print of a document's photo (the last of its first size), so
+    /// the photo kept under that number is found when they come back. Not
+    /// for a folder.
+    #[serde(default)]
+    pub code: Option<String>,
 }
 
 fn two() -> u32 {
@@ -447,6 +469,14 @@ fn one() -> u32 {
 
 impl Validate for ImposeParams {
     fn validate(&self) -> Result<(), CmdError> {
+        if let Some(code) = &self.code {
+            if !super::photo_code::is_code(code) {
+                return Err(CmdError::bad_param("code", "yymmdd-nnn, e.g. 261221-007"));
+            }
+            if matches!(self.source, PhotoSource::Folder { .. }) {
+                return Err(CmdError::bad_param("code", "only for a document's photo"));
+            }
+        }
         if matches!(self.source, PhotoSource::Folder { .. })
             && matches!(self.sheet, SheetSpec::Mixed { .. })
         {
@@ -527,13 +557,17 @@ fn sheets_of_photo(
     (src_w, src_h): (u32, u32),
     flat: Vec<u8>,
     person: Option<Vec<u8>>,
+    code: Option<String>,
 ) -> Result<Built, CmdError> {
     let gap = options.gap;
     let blocks = sheet.blocks(gap);
     let label = sheet.label(gap).ok_or_else(nothing_fits)?;
     let mixed = sheet == Sheet::Mixed;
     let mut stamps = Vec::with_capacity(blocks.len());
-    for block in &blocks {
+    // The print that carries the customer's number: the last of the first
+    // size, a stamp of its own.
+    let mut marked = None;
+    for (b, block) in blocks.iter().enumerate() {
         let (rgba, on_white) = match &person {
             Some(person) => {
                 let backdrop = options.backdrop(block.kind);
@@ -547,6 +581,19 @@ fn sheets_of_photo(
         let photo = image::RgbaImage::from_raw(src_w, src_h, rgba).ok_or_else(|| {
             not_enabled("the photo could not be read", "Không đọc được ảnh nguồn")
         })?;
+        if b == 0
+            && let Some(code) = &code
+            && !block.layout.placements.is_empty()
+        {
+            marked = Some(stamp_marked(
+                photo.clone(),
+                block.kind,
+                on_white,
+                options,
+                block.layout.rotated,
+                Some(code),
+            ));
+        }
         stamps.push(stamp(
             photo,
             block.kind,
@@ -559,17 +606,30 @@ fn sheets_of_photo(
     let groups: Vec<(String, Vec<Print>)> = blocks
         .iter()
         .zip(&stamps)
-        .map(|(block, stamp)| {
+        .enumerate()
+        .map(|(b, (block, stamp))| {
+            let last = block.layout.placements.len().saturating_sub(1);
             let prints = block
                 .layout
                 .placements
                 .iter()
                 .enumerate()
-                .map(|(i, &at)| Print {
-                    name: format!("Ảnh {}", i + 1),
-                    stamp,
-                    at,
-                    cut: None,
+                .map(|(i, &at)| {
+                    let name = format!("Ảnh {}", i + 1);
+                    match (&marked, &code) {
+                        (Some(marked), Some(code)) if b == 0 && i == last => Print {
+                            name: super::photo_code::layer_name(&name, code),
+                            stamp: marked,
+                            at,
+                            cut: None,
+                        },
+                        _ => Print {
+                            name,
+                            stamp,
+                            at,
+                            cut: None,
+                        },
+                    }
                 })
                 .collect();
             (format!("Ảnh thẻ {}", block.kind.label()), prints)
@@ -828,7 +888,8 @@ impl Command for ImposeSheet {
                     None
                 };
                 let flat = src.flatten_for_export();
-                Box::new(move || sheets_of_photo(sheet, options, size, flat, person))
+                let code = p.code.clone();
+                Box::new(move || sheets_of_photo(sheet, options, size, flat, person, code))
             }
             PhotoSource::Folder { path } => {
                 let SheetSpec::Grid { paper, photo } = p.sheet else {
@@ -894,6 +955,62 @@ mod tests {
 
     fn id_photo() -> Canvas {
         test_id_photo()
+    }
+
+    /// A walk-in customer's number goes on one print only, the last of the
+    /// first size, and that print's layer says which number it carries.
+    #[test]
+    fn a_customer_number_is_printed_on_one_print_only() {
+        let photo = id_photo();
+        let size = (photo.width, photo.height);
+        let flat = photo.flatten_for_export();
+        let person = cut_out(&photo);
+        let options = SheetOptions::default();
+        for (sheet, person) in [
+            (Sheet::Grid(Paper::P10x15, PhotoKind::Id3x4), None),
+            (Sheet::Mixed, person),
+        ] {
+            let built = sheets_of_photo(
+                sheet,
+                options,
+                size,
+                flat.clone(),
+                person.clone(),
+                Some("261221-007".to_string()),
+            )
+            .expect("laid out");
+            let (canvas, _, count) = &built.sheets[0];
+            let prints: Vec<&Layer> = canvas
+                .layer_stack
+                .layers
+                .iter()
+                .filter(|l| l.name.starts_with("Ảnh ") && !l.is_group())
+                .collect();
+            assert_eq!(prints.len(), *count);
+            let marked: Vec<&&Layer> = prints
+                .iter()
+                .filter(|l| super::super::photo_code::code_in_layer_name(&l.name).is_some())
+                .collect();
+            assert_eq!(marked.len(), 1, "{sheet:?}");
+            // Its pixels differ from a plain print of the same size; the
+            // others are all alike.
+            let plain = prints
+                .iter()
+                .find(|l| l.parent_id == marked[0].parent_id && l.id != marked[0].id)
+                .expect("a plain print of the same size");
+            assert_ne!(plain.tiles.flatten(), marked[0].tiles.flatten());
+            // Without a number, none is marked.
+            let built =
+                sheets_of_photo(sheet, options, size, flat.clone(), None, None).expect("laid out");
+            assert!(
+                built.sheets[0]
+                    .0
+                    .layer_stack
+                    .layers
+                    .iter()
+                    .all(|l| { super::super::photo_code::code_in_layer_name(&l.name).is_none() })
+            );
+        }
     }
 
     #[test]

@@ -3623,7 +3623,11 @@ fn info_panel(ui: &mut egui::Ui, data: &UiData) {
     row(ui, "DPI:", &format!("{:.0}", data.doc.canvas_dpi));
     row(ui, "Depth:", &format!("{}-bit", data.doc.canvas_bit_depth));
     row(ui, "Profile:", &data.doc.doc_profile_name);
-    row(ui, "Zoom:", &format!("{:.0}%", data.doc.zoom * 100.0));
+    row(
+        ui,
+        "Zoom:",
+        &format!("{:.0}%", data.doc.zoom_display * 100.0),
+    );
     row(ui, "Layers:", &format!("{}", data.layers.layer_count));
     row(ui, "Undo:", &format!("{} steps", data.doc.undo_count));
 

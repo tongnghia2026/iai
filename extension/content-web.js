@@ -122,6 +122,11 @@
       var box = ce.closest('[data-testid*="composer"],form');
       if (box) return box;
     }
+    // Attachment chips sit well above the text box inside the same input area.
+    if (IS_GEMINI && ce.closest) {
+      var area = ce.closest("input-area-v2,.input-area-container,.input-area");
+      if (area) return area;
+    }
     var b = ce;
     for (var k = 0; k < 3 && b.parentElement; k++) b = b.parentElement;
     return b;
@@ -223,6 +228,12 @@
     }
 
     var buttons = deepQuery('button,[role="button"]');
+    if (IS_GEMINI) {
+      // The sidebar has a button per past chat, labelled with that chat's title —
+      // one titled "Gửi…" would pass for Send. Stay inside the input area.
+      var area = composerBox();
+      if (area) buttons = deepQueryWithin(area, 'button,[role="button"]');
+    }
     for (var i = 0; i < buttons.length; i++) {
       var b = buttons[i];
       if (!isVisible(b)) continue;
@@ -338,6 +349,14 @@
     return false;
   }
 
+  // The element Gemini wraps a generated picture in. Since late 2026 its Download
+  // and Copy controls live inside a "…" menu that is only in the page while open,
+  // so the wrapper, not the controls, tells a result from any other picture.
+  function geminiResultRoot(img) {
+    if (!IS_GEMINI || !img.closest) return null;
+    return img.closest("generated-image,single-image,.generated-image,.generated-images");
+  }
+
   function nodeTextMatches(el, re) {
     if (!el) return false;
     var text = "";
@@ -445,6 +464,38 @@
     return false;
   }
 
+  // Late-2026 ChatGPT marks its pictures with a test id and no longer says whose
+  // turn an element is in; the picture the user sent carries neither.
+  function isChatGptGenerated(img) {
+    return !!(
+      img.closest &&
+      img.closest('[data-testid^="generated-image"],[data-message-author-role="assistant"],[data-turn="assistant"]')
+    );
+  }
+
+  function chatGptStopShown() {
+    return deepQuery('button[data-testid="stop-button"],button[aria-label]').some(function (b) {
+      return (
+        isVisible(b) &&
+        (b.getAttribute("data-testid") === "stop-button" ||
+          /^(stop|dung)( |$)/.test(normText(b.getAttribute("aria-label"))))
+      );
+    });
+  }
+
+  // A picture is drawn in passes, each with its own src: take it once the src has
+  // held still and the Stop button is gone.
+  var chatGptSeen = new WeakMap();
+  function chatGptSettled(img) {
+    var src = imageKey(img);
+    var seen = chatGptSeen.get(img);
+    if (!seen || seen.src !== src || chatGptStopShown()) {
+      chatGptSeen.set(img, { src: src, at: Date.now() });
+      return false;
+    }
+    return Date.now() - seen.at >= 2500;
+  }
+
   function isChatGptResultReady(img) {
     if (hasChatGptDoneMarker(img)) return true;
     return isLoadedResult(img) && !chatGptStillGenerating(img);
@@ -463,11 +514,11 @@
     if (IS_CHATGPT) {
       var role = chatGptTurnRole(img);
       if (role && role !== "assistant") return false;
-      if (!isChatGptResultReady(img)) return false;
-      return true;
+      if (!isChatGptGenerated(img)) return false;
+      return isChatGptResultReady(img) && chatGptSettled(img);
     }
-    if (!hasResultControls(img)) return false;
-    return true;
+    if (img.closest && img.closest("user-query,.user-query-container")) return false;
+    return !!geminiResultRoot(img) || hasResultControls(img);
   }
 
   function isLoadedResult(img) {
@@ -872,6 +923,77 @@
       });
   }
 
+  // Gemini shows a result as a blob: holding a re-compressed WebP. The address it
+  // came from still serves the original PNG when asked for "=s0-d-I", and the page's
+  // resource timings name that address. `seen` is collected by armGrab.
+  function geminiOriginalUrls(seen) {
+    var out = [];
+    for (var i = seen.length - 1; i >= 0 && out.length < 6; i--) {
+      if (!/^https:\/\/[^/]+\.googleusercontent\.com\/(rd-)?gg/.test(seen[i])) continue;
+      if (!/=[-\w]+\?alr=yes/.test(seen[i])) continue;
+      var u = seen[i].replace(/=[-\w]+\?alr=yes/, "=s0-d-I?alr=yes");
+      if (out.indexOf(u) < 0) out.push(u);
+    }
+    return out;
+  }
+
+  // With alr=yes the server answers with the next address as text, not a redirect.
+  async function fetchFollowingText(url) {
+    for (var hop = 0; hop < 5; hop++) {
+      var r = await fetch(url, { credentials: "include" });
+      if (!r.ok) throw new Error("http " + r.status);
+      if (!/^text\//.test(r.headers.get("content-type") || "")) return r.blob();
+      url = (await r.text()).trim();
+      if (!/^https:\/\/[^/]+\.googleusercontent\.com\//.test(url)) throw new Error("unexpected answer");
+    }
+    throw new Error("too many hops");
+  }
+
+  function thumbOf(source) {
+    var c = document.createElement("canvas");
+    c.width = c.height = 16;
+    var ctx = c.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, 0, 0, 16, 16);
+    return ctx.getImageData(0, 0, 16, 16).data;
+  }
+
+  // The timings also list older results the page re-loads while scrolling, so a
+  // fetched original is used only when it shows the same picture as `img`.
+  function samePicture(img, bmp) {
+    var ratio = (img.naturalWidth / img.naturalHeight) / (bmp.width / bmp.height);
+    if (ratio < 0.97 || ratio > 1.03) return false;
+    var a = thumbOf(img);
+    var b = thumbOf(bmp);
+    var sum = 0;
+    for (var i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    return sum / a.length < 5;
+  }
+
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        resolve(stripDataUrl(String(fr.result)));
+      };
+      fr.onerror = reject;
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  async function geminiOriginal(img, seen) {
+    if (!/^blob:/.test(imageKey(img))) return null;
+    var urls = geminiOriginalUrls(seen);
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        var blob = await fetchFollowingText(urls[i]);
+        var bmp = await createImageBitmap(blob);
+        if (bmp.width >= img.naturalWidth && samePicture(img, bmp)) return await blobToBase64(blob);
+      } catch (e) {}
+    }
+    return null;
+  }
+
   // Try every candidate URL in order; return the first that yields image bytes
   // (full quality — the =s0 rewrite and srcset entries are tried before the
   // downscaled on-screen src).
@@ -917,6 +1039,17 @@
       isVisible(el) &&
       /sao chep (hinh anh|anh|hinh)|copy image|copy photo|copy picture/.test(controlLabel(el))
     );
+  }
+
+  // Inside an open "…" menu the item is labelled just "Sao chép" / "Copy".
+  function findMenuCopyControl() {
+    var items = deepQuery('.cdk-overlay-container button,[role="menu"] [role="menuitem"]');
+    for (var i = 0; i < items.length; i++) {
+      if (isVisible(items[i]) && /^(content_copy\s*)?(sao chep|copy)( (hinh anh|anh|image))?$/.test(normText(items[i].textContent).trim())) {
+        return items[i];
+      }
+    }
+    return null;
   }
 
   // Any "Copy image" control on the page — used only as a readiness signal.
@@ -1024,7 +1157,7 @@
         if (mp) {
           await sendMessage({ type: "clickNoFocus", id: id, x: mp.x, y: mp.y });
           await sleep(500);
-          btn = findCopyControlNear(img) || findCopyControl();
+          btn = findCopyControlNear(img) || findMenuCopyControl() || findCopyControl();
         }
       }
     }
@@ -1113,6 +1246,22 @@
     var scanTimer;
     var nudged = [];
     var trustedScrollPending = false;
+    var seenUrls = [];
+    var timings = null;
+    var beforeResponses = Array.prototype.slice.call(document.querySelectorAll("model-response"));
+    var answeredSince = 0;
+    if (IS_GEMINI) {
+      // An observer, not getEntriesByType: that buffer stops at 250 entries, which
+      // a long chat passes.
+      try {
+        timings = new PerformanceObserver(function (list) {
+          list.getEntries().forEach(function (e) {
+            seenUrls.push(e.name);
+          });
+        });
+        timings.observe({ type: "resource" });
+      } catch (e) {}
+    }
 
     function trustedGeminiScroll() {
       if (!IS_GEMINI || trustedScrollPending || done) return;
@@ -1146,6 +1295,7 @@
     activeJobs[id] = {
       cancel: function () {
         done = true;
+        if (timings) timings.disconnect();
         cleanup();
       },
       markSubmitted: function () {
@@ -1168,7 +1318,16 @@
       cleanup();
       status(id, "Da thay anh ket qua, cho thanh nut hien roi tai ban goc...");
 
-      function doGrab() {
+      async function doGrab() {
+        // 0) Gemini: the original PNG behind the re-compressed picture on screen.
+        if (IS_GEMINI) {
+          var original = await geminiOriginal(img, seenUrls);
+          if (timings) timings.disconnect();
+          if (original) {
+            chrome.runtime.sendMessage({ type: "result", id: id, image: original });
+            return;
+          }
+        }
         // 1) Best path: download the ORIGINAL bytes via background fetch (bypasses
         //    CORS; content-type no longer gated so gg-dl octet-stream works too).
         //    Headless, full quality.
@@ -1204,7 +1363,8 @@
         // Min ~500ms settle even if a prior turn's toolbar already exists, so a
         // second result isn't grabbed before its own final src lands; up to 6s for
         // the toolbar to appear on the first result.
-        var ready = findCopyControl() || findDownloadControl();
+        var root = geminiResultRoot(img);
+        var ready = root ? root.querySelector("button[aria-label]") : findCopyControl() || findDownloadControl();
         if ((ready && waited >= 500) || waited >= 6000) {
           doGrab();
         } else {
@@ -1268,6 +1428,29 @@
       }
       for (var j = 0; j < candidates.length; j++) nudgeLoad(candidates[j]);
     }
+    // Gemini sometimes answers in words only ("I'm having a hard time…"). Say so
+    // once that answer has stood finished for a while, rather than at the timeout.
+    function failIfAnsweredWithoutImage() {
+      var all = document.querySelectorAll("model-response");
+      var last = all[all.length - 1];
+      if (
+        !last ||
+        beforeResponses.indexOf(last) >= 0 ||
+        !last.querySelector(".response-footer.complete") ||
+        last.querySelector("generated-image,single-image,.generated-image,.generated-images")
+      ) {
+        answeredSince = 0;
+        return;
+      }
+      if (!answeredSince) answeredSince = Date.now();
+      if (Date.now() - answeredSince < 8000) return;
+      done = true;
+      if (timings) timings.disconnect();
+      cleanup();
+      var words = last.querySelector("message-content") || last;
+      var text = (words.innerText || "").replace(/\s+/g, " ").trim().slice(0, 160);
+      fail(id, 'Gemini tra loi nhung khong tao anh: "' + text + '" - hay gui lai');
+    }
     // Generation causes mutation storms and scan walks ancestors per image —
     // coalesce bursts into one scan per 250ms.
     function scheduleScan() {
@@ -1305,11 +1488,13 @@
         trustedGeminiScroll();
       }
       scan();
+      if (IS_GEMINI && !done) failIfAnsweredWithoutImage();
     }, 1200);
     timer = setTimeout(function () {
       if (!done) {
         done = true;
         cleanup();
+        if (timings) timings.disconnect();
         fail(id, "Het thoi gian cho anh ket qua (timeout)");
       }
     }, timeoutMs || 180000);
@@ -1355,7 +1540,18 @@
       })
     );
     var pastedImage = false;
-    if (clipReady) {
+    if (IS_GEMINI) {
+      // Hand the picture over in the page itself: it does not depend on the
+      // clipboard, which the user may be using in another window meanwhile.
+      await sendMessage({ type: "emulateFocus", id: msg.id, enabled: true });
+      status(msg.id, "Buoc 1/3: dang dua anh vao " + SITE + "...");
+      dispatchPasteImage(makePngFile(msg.image));
+      for (var w = 0; w < 24 && !pastedImage && !stopIfCancelled(); w++) {
+        await sleep(250);
+        pastedImage = hasNewAttachment(beforeAttach);
+      }
+    }
+    if (clipReady && !pastedImage) {
       status(msg.id, "Buoc 1/3: dang Ctrl+V anh vao " + SITE + "...");
       var pasteResult = await pasteClipboardIntoComposer(msg.id, "Dan anh");
       pastedImage = !!(pasteResult && pasteResult.ok);
@@ -1423,7 +1619,8 @@
     // stops as soon as the job finishes
     // (result grabbed or cancelled), since armGrab owns activeJobs[msg.id] now.
     status(msg.id, "Buoc 3/3: da co anh + prompt, dang gui...");
-    armGrab(msg.id, 180000, msg.prompt);
+    // Gemini has been seen taking over three minutes for one picture.
+    armGrab(msg.id, IS_GEMINI ? 330000 : 180000, msg.prompt);
     await sleep(300);
     var sendDeadline = Date.now() + (IS_CHATGPT ? 120000 : 45000);
     var sent = false;

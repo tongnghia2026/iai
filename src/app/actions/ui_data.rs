@@ -142,6 +142,24 @@ pub(in crate::app) fn premultiply_for_linear_target(rgb: [u8; 3], alpha: f32) ->
 }
 
 impl App {
+    /// egui points per physical pixel of the main window (the Windows display
+    /// scale: 1.0 at 100 %, 1.25 at 125 %). The view (zoom, offset) and the
+    /// pointer are kept in physical pixels; everything handed to the UI to
+    /// draw at is converted with this.
+    pub(in crate::app) fn ui_ppp(&self) -> f32 {
+        self.win
+            .window
+            .as_ref()
+            .map_or(1.0, |w| w.scale_factor() as f32)
+            .max(0.0001)
+    }
+
+    /// A physical-pixel window position as egui points.
+    fn to_points(&self, pos: Option<(f32, f32)>) -> Option<(f32, f32)> {
+        let ppp = self.ui_ppp();
+        pos.map(|(x, y)| (x / ppp, y / ppp))
+    }
+
     fn build_print_preview_thumbnail(&mut self) -> Option<std::sync::Arc<egui::ColorImage>> {
         if !self.shell.ui.show_print_dialog {
             return None;
@@ -947,9 +965,14 @@ impl App {
             export_output_sharpen: self.shell.ui.export_output_sharpen,
             export_pdf_marks: self.shell.ui.export_pdf_marks,
             swatches: std::sync::Arc::new(self.docs.active().canvas.metadata.swatches.clone()),
-            zoom: self.edit.view.zoom,
-            offset_x: self.edit.view.offset_x,
-            offset_y: self.edit.view.offset_y,
+            // The view is kept in physical pixels; egui paints in points.
+            // On a 125 % / 150 % Windows display the two differ, and every
+            // overlay drawn from these (page frame, rulers, guides, handles)
+            // landed 1.25× off the image (seen 19/12/2026 on a customer's PC).
+            zoom: self.edit.view.zoom / self.ui_ppp(),
+            zoom_display: self.edit.view.zoom,
+            offset_x: self.edit.view.offset_x / self.ui_ppp(),
+            offset_y: self.edit.view.offset_y / self.ui_ppp(),
             undo_count: self.docs.active().canvas.undo_count(),
             redo_count: self.docs.active().canvas.redo_count(),
             history_entries: self.shell.ui_data_cache.history_entries.clone(),
@@ -1162,9 +1185,10 @@ impl App {
                 .text_edit
                 .as_ref()
                 .map(|s| {
+                    let ppp = self.ui_ppp();
                     (
-                        s.origin.0 as f32 * self.edit.view.zoom + self.edit.view.offset_x,
-                        s.origin.1 as f32 * self.edit.view.zoom + self.edit.view.offset_y,
+                        (s.origin.0 as f32 * self.edit.view.zoom + self.edit.view.offset_x) / ppp,
+                        (s.origin.1 as f32 * self.edit.view.zoom + self.edit.view.offset_y) / ppp,
                     )
                 })
                 .unwrap_or((0.0, 0.0)),
@@ -1217,10 +1241,11 @@ impl App {
                 .as_ref()
                 .and_then(|s| s.box_width.and(s.box_height)),
             text_box_drag: self.edit.text_box_drag.map(|(from, to)| {
+                let ppp = self.ui_ppp();
                 let (zoom, ox, oy) = (
-                    self.edit.view.zoom,
-                    self.edit.view.offset_x,
-                    self.edit.view.offset_y,
+                    self.edit.view.zoom / ppp,
+                    self.edit.view.offset_x / ppp,
+                    self.edit.view.offset_y / ppp,
                 );
                 let screen = |p: (f32, f32)| (p.0 * zoom + ox, p.1 * zoom + oy);
                 let (a, b) = (screen(from), screen(to));
@@ -1255,7 +1280,7 @@ impl App {
             brush_mode: self.edit.tools.brush().settings.mode,
             brush_airbrush: self.edit.tools.brush().airbrush,
             brush_dynamics: self.edit.tools.brush().dynamics,
-            brush_popup_pos: self.edit.brush_popup_pos,
+            brush_popup_pos: self.to_points(self.edit.brush_popup_pos),
             brush_color: self.edit.tools.brush().settings.color,
             brush_ink: self.ink_split_of(self.edit.tools.brush().settings.color),
             bg_color: self.edit.bg_color,
@@ -1635,8 +1660,8 @@ impl App {
                 .map(|ts| ts.translate_y)
                 .unwrap_or(0.0),
             transform_cursor_hint: self.transform_cursor_hint(),
-            transform_ctx_menu_pos: self.edit.transform_ctx_menu_pos,
-            object_ctx_menu_pos: self.edit.object_ctx_menu_pos,
+            transform_ctx_menu_pos: self.to_points(self.edit.transform_ctx_menu_pos),
+            object_ctx_menu_pos: self.to_points(self.edit.object_ctx_menu_pos),
             selected_rect_corner_type: self.active_rectangle_corner_type(),
         }
     }
@@ -1664,7 +1689,7 @@ impl App {
                 .preview_rect()
                 .or_else(|| self.edit.tools.selection_rect().preview_rect()),
             ellipse_sel_preview: self.edit.tools.selection_ellipse().preview_ellipse(),
-            selection_ctx_menu_pos: self.edit.selection_ctx_menu_pos,
+            selection_ctx_menu_pos: self.to_points(self.edit.selection_ctx_menu_pos),
             has_selection: self.docs.active().canvas.selection.active,
             // The model being fetched, or the command running on this tab
             // (02/11: the button stayed as it was the seconds it ran).
